@@ -57,8 +57,8 @@ over plate A through the union of the two (grown, feathered) mattes, with B's le
 2. **Share of B**, with `a`, `b` the two weights and `k` Keep A (0 when unconnected):
    - B Over A: `s = (1 - (1 - a)(1 - b)) (1 - k)` (screen union);
    - Clean Background: `s = a (1 - b) (1 - k)` (B only where A's person is and B's is not).
-   Residual = `a b` (both persons; no clean pixel anywhere). Exclusive = `a + b - 2 a b` (exactly one person: A only or B
-   only, the overlap left out; same grown and feathered weights, Keep A not applied). It marks the places where the other
+   Residual = `a b` (both persons; no clean pixel anywhere). Exclusive = `ma + mb - 2 ma mb` on the mattes as given (clamped, haze floor, NOT grown: Grow would swallow the thin
+   slivers; exactly one person: A only or B only, the overlap left out, Keep A not applied). It marks the places where the other
    plate's background, and anything in it (a moving person's reflection or shadow), comes through: the places to check
    or fix by hand. Added 2026-11-28 as the last entry of View and Matte Out (ids and stored indices unchanged).
 3. **Level Match (optional):** ring = pixels with `a = b = 0`, `k = 0`, finite in both plates, within the ring width (2 % of

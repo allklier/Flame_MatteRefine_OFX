@@ -19,6 +19,7 @@ constexpr double kMeanFloor = 1e-4;    // ring values at or below this give no l
 constexpr double kPriorShare = 0.1;    // where the local ring density is below ~10 %, the global gain wins
 
 float clamp01(float v) { return v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f; }  // NaN -> 0
+float matteValue(float v) { v = clamp01(v); return v < kHazeFloor ? 0.0f : v; }  // clamped, haze floor
 
 // Separable Gaussian on a gw x gh grid, zero beyond it (sums: numerator and count blur alike).
 void blurGrid(std::vector<double>& g, int gw, int gh, double sigma) {
@@ -110,7 +111,10 @@ void mergePlates(const float* aRgb, const float* aMatte, const float* bRgb, cons
     touched[i] = a[i] > 0.0f || b[i] > 0.0f;
     swapPx += s[i] > 0.0f;
     residualPx += a[i] * b[i] > 0.0f;
-    const float xo = a[i] + b[i] - 2.0f * a[i] * b[i];
+    // Exclusive: from the mattes as given (clamped, haze floor), not the grown weights: Grow would swallow every
+    // sliver narrower than itself, and the slivers are what this matte is for.
+    const float ma = matteValue(aMatte[i]), mb = matteValue(bMatte[i]);
+    const float xo = ma + mb - 2.0f * ma * mb;
     exclusivePx += xo > 0.0f;
     if (views.exclusive) views.exclusive[i] = xo;
     if (views.swap) views.swap[i] = s[i];

@@ -37,6 +37,32 @@ double clamp01(double v) { return std::min(1.0, std::max(0.0, v)); }
 // Known answers.
 
 // One pixel per case, grow 0 / feather 0, so each weight is the matte itself (0 or 1).
+// Exclusive is taken from the mattes as given: two mattes 2 px apart, with Grow 8, still show their 2 px slivers
+// (and nothing else), because the grown weights are not used.
+void testExclusiveSlivers() {
+  const int w = 40, h = 4;
+  std::vector<float> ma(w * h, 0.0f), mb(w * h, 0.0f), A(w * h * 3, 0.2f), B(w * h * 3, 0.3f), out(w * h * 3), exc(w * h);
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x) {
+      ma[y * w + x] = (x >= 10 && x < 30) ? 1.0f : 0.0f;
+      mb[y * w + x] = (x >= 12 && x < 32) ? 1.0f : 0.0f;
+    }
+  PlateParams p;
+  p.growPx = 8;
+  p.featherPx = 8;
+  p.levelMatch = false;
+  PlateViews v;
+  v.exclusive = exc.data();
+  PlateInfo info;
+  mergePlates(A.data(), ma.data(), B.data(), mb.data(), nullptr, w, h, p, out.data(), v, &info);
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x) {
+      const bool sliver = (x >= 10 && x < 12) || (x >= 30 && x < 32);
+      CHECK(exc[y * w + x] == (sliver ? 1.0f : 0.0f));
+    }
+  CHECK(info.exclusivePixels == 4 * h);
+}
+
 void testTruthTable() {
   const int w = 6, h = 1;
   //               neither  A only  B only  both   A+keep  B+keep
@@ -472,6 +498,7 @@ int main(int argc, char** argv) {
   const std::string what = argc > 1 ? argv[1] : "all";
   if (what == "smoke" || what == "all") {
     testTruthTable();
+  testExclusiveSlivers();
     testSoftUnion();
     testSwapWeight();
   }
