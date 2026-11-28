@@ -32,9 +32,11 @@ int main() {
   p = toPlateParams(ui, 0.5);  // a half-resolution proxy
   CHECK(p.mode == Mode::CleanBackground && p.growPx == 5.0 && p.featherPx == 0.0 && !p.levelMatch);
   CHECK(toPlateParams(ui, 0.0).growPx == 10.0);  // a missing scale counts as 1
-  CHECK(clampView(-1) == kViewResult && clampView(kViewCount) == kViewResult && clampView(kViewRing) == kViewRing);
+  CHECK(clampView(-1) == kViewResult && clampView(kViewCount) == kViewResult && clampView(kViewRing) == kViewRing &&
+        clampView(kViewExclusive) == kViewExclusive);
   CHECK(viewIsPicture(kViewResult) && viewIsPicture(kViewPlateA) && viewIsPicture(kViewPlateB) &&
-        !viewIsPicture(kViewSwap) && !viewIsPicture(kViewResidual) && !viewIsPicture(kViewRing));
+        !viewIsPicture(kViewSwap) && !viewIsPicture(kViewResidual) && !viewIsPicture(kViewRing) &&
+        !viewIsPicture(kViewExclusive));
   for (int i = 0; i < kViewCount; ++i) CHECK(std::strlen(kViewNames[i]) <= 16);
   CHECK(constantMatteFooter("B").find("plate B") != std::string::npos);
   CHECK(sizeMismatchFooter(10, 20, 30, 40).find("10x20") != std::string::npos);

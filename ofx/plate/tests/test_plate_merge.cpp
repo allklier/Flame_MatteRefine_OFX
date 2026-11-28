@@ -43,7 +43,7 @@ void testTruthTable() {
   const float ma[] = {0, 1, 0, 1, 1, 0};
   const float mb[] = {0, 0, 1, 1, 0, 1};
   const float kp[] = {0, 0, 0, 0, 1, 1};
-  std::vector<float> A(w * 3), B(w * 3), out(w * 3), sw(w), res(w);
+  std::vector<float> A(w * 3), B(w * 3), out(w * 3), sw(w), res(w), exc(w);
   for (int i = 0; i < w * 3; ++i) {
     A[i] = 0.1f + 0.01f * i;
     B[i] = 5.0f + 0.01f * i;
@@ -55,6 +55,7 @@ void testTruthTable() {
   PlateViews v;
   v.swap = sw.data();
   v.residual = res.data();
+  v.exclusive = exc.data();
   const int expectBoA[] = {0, 1, 1, 1, 0, 0};    // 1 = B
   const int expectClean[] = {0, 1, 0, 0, 0, 0};
   for (int mode = 0; mode < 2; ++mode) {
@@ -65,6 +66,7 @@ void testTruthTable() {
       for (int c = 0; c < 3; ++c) CHECK(out[3 * i + c] == (e ? B : A)[3 * i + c]);
       CHECK(sw[i] == float(e));
       CHECK(res[i] == ma[i] * mb[i]);
+      CHECK(exc[i] == (ma[i] != mb[i] ? 1.0f : 0.0f));  // exactly one person (Keep A not applied)
     }
   }
   // Without a Keep A matte (nullptr) the keep columns swap like the others.

@@ -9,8 +9,8 @@
 namespace mr {
 namespace plate {
 
-const char* const kViewNames[kViewCount] = {"Result", "Plate A", "Plate B Matched", "Swap Matte", "Residual", "Ring"};
-const char* const kMatteOutNames[2] = {"Swap Matte", "Residual"};
+const char* const kViewNames[kViewCount] = {"Result", "Plate A", "Plate B Matched", "Swap Matte", "Residual", "Ring", "Exclusive"};
+const char* const kMatteOutNames[kMatteOutCount] = {"Swap Matte", "Residual", "Exclusive"};
 const char* const kModeNames[2] = {"B Over A", "Clean Background"};
 
 PlateParams toPlateParams(const UiValues& ui, double renderScale) {

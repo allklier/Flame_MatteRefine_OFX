@@ -41,8 +41,8 @@ over plate A through the union of the two (grown, feathered) mattes, with B's le
 ## Controls (one tab, three columns; ids are stored in setups, append only)
 | Column | Control (id) | Default | Notes |
 |---|---|---|---|
-| Plate Merge | View (`view`) | Result | Result, Plate A, Plate B Matched, Swap Matte, Residual, Ring |
-| | Matte Out (`matteOut`) | Swap Matte | what the alpha output carries: Swap Matte / Residual |
+| Plate Merge | View (`view`) | Result | Result, Plate A, Plate B Matched, Swap Matte, Residual, Ring, Exclusive |
+| | Matte Out (`matteOut`) | Swap Matte | what the alpha output carries: Swap Matte / Residual / Exclusive |
 | | Version (label) | | |
 | Merge | Mode (`mode`) | B Over A | B Over A / Clean Background |
 | | Grow px (`growPx`) | 8 | full-resolution px, scaled by the render scale (decision 6) |
@@ -57,7 +57,10 @@ over plate A through the union of the two (grown, feathered) mattes, with B's le
 2. **Share of B**, with `a`, `b` the two weights and `k` Keep A (0 when unconnected):
    - B Over A: `s = (1 - (1 - a)(1 - b)) (1 - k)` (screen union);
    - Clean Background: `s = a (1 - b) (1 - k)` (B only where A's person is and B's is not).
-   Residual = `a b` (both persons; no clean pixel anywhere).
+   Residual = `a b` (both persons; no clean pixel anywhere). Exclusive = `a + b - 2 a b` (exactly one person: A only or B
+   only, the overlap left out; same grown and feathered weights, Keep A not applied). It marks the places where the other
+   plate's background, and anything in it (a moving person's reflection or shadow), comes through: the places to check
+   or fix by hand. Added 2026-11-28 as the last entry of View and Matte Out (ids and stored indices unchanged).
 3. **Level Match (optional):** ring = pixels with `a = b = 0`, `k = 0`, finite in both plates, within the ring width (2 % of
    the height, at least 4 px) of the swap region. Per channel, per cell of a coarse grid (cell = sigma / 4), the count and
    the sum of `log2(A / B)` over ring pixels where both values are above 1e-4, each sample clipped to +-2 stops (a mean of log

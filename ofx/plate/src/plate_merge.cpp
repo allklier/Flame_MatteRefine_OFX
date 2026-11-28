@@ -102,7 +102,7 @@ void mergePlates(const float* aRgb, const float* aMatte, const float* bRgb, cons
   swapWeight(bMatte, w, h, p.growPx, p.featherPx, b.data(), &wk);
   const bool clean = p.mode == Mode::CleanBackground;
   std::vector<uint8_t> touched(n);  // a or b on: a person (or its halo) may be in that pixel
-  long swapPx = 0, residualPx = 0;
+  long swapPx = 0, residualPx = 0, exclusivePx = 0;
   for (size_t i = 0; i < n; ++i) {
     const float k = keepA ? clamp01(keepA[i]) : 0.0f;
     const float u = clean ? a[i] * (1.0f - b[i]) : 1.0f - (1.0f - a[i]) * (1.0f - b[i]);
@@ -110,6 +110,9 @@ void mergePlates(const float* aRgb, const float* aMatte, const float* bRgb, cons
     touched[i] = a[i] > 0.0f || b[i] > 0.0f;
     swapPx += s[i] > 0.0f;
     residualPx += a[i] * b[i] > 0.0f;
+    const float xo = a[i] + b[i] - 2.0f * a[i] * b[i];
+    exclusivePx += xo > 0.0f;
+    if (views.exclusive) views.exclusive[i] = xo;
     if (views.swap) views.swap[i] = s[i];
     if (views.residual) views.residual[i] = a[i] * b[i];
   }
@@ -190,6 +193,7 @@ void mergePlates(const float* aRgb, const float* aMatte, const float* bRgb, cons
   if (info) {
     info->swapPixels = swapPx;
     info->residualPixels = residualPx;
+    info->exclusivePixels = exclusivePx;
     info->ringPixels = ringPx2;
     info->matched = match;
     for (int c = 0; c < 3; ++c) info->globalGainStops[c] = match ? global[c] : 0.0;

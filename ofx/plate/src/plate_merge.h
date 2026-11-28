@@ -12,6 +12,8 @@
 // per-channel gain that matches B's level to A on a ring of pixels around the swap region where
 // neither matte is on (Level Match; scene-linear assumption). Residual = a b: both persons there, no
 // clean pixel in either plate (covered by B's person in B Over A; left for an inpaint otherwise).
+// Exclusive = a (1 - b) + b (1 - a): exactly one person, so the other plate's background (and anything it
+// carries: a reflection, a shadow) is what comes through there; same weights as the swap, Keep A not applied.
 #pragma once
 
 #include <vector>
@@ -39,6 +41,7 @@ struct PlateParams {
 struct PlateInfo {
   long swapPixels = 0;      // s > 0
   long residualPixels = 0;  // a b > 0
+  long exclusivePixels = 0; // a + b - 2 a b > 0
   long ringPixels = 0;
   bool matched = false;               // Level Match ran (on, and the ring had enough pixels)
   double globalGainStops[3] = {0, 0, 0};  // log2(mean A / mean B) on the whole ring, per channel
@@ -48,6 +51,7 @@ struct PlateInfo {
 struct PlateViews {
   float* swap = nullptr;      // s
   float* residual = nullptr;  // a b
+  float* exclusive = nullptr; // a + b - 2 a b: exactly one person (A only or B only), the overlap left out
   float* ring = nullptr;      // 1 on the Level Match ring, else 0
   float* matchedB = nullptr;  // w*h*3: plate B after Level Match (B itself where s == 0)
 };

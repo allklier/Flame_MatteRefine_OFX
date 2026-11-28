@@ -227,6 +227,7 @@ class PlateMergeEffect : public OFX::ImageEffect {
     view_->getValueAtTime(args.time, view);
     view = pm::clampView(view);
     matteOut_->getValueAtTime(args.time, matteOut);
+    if (matteOut < 0 || matteOut >= pm::kMatteOutCount) matteOut = pm::kMatteSwap;
     pm::UiValues ui;
     mode_->getValueAtTime(args.time, ui.mode);
     ui.growPx = grow_->getValueAtTime(args.time);
@@ -323,11 +324,13 @@ class PlateMergeEffect : public OFX::ImageEffect {
         result_.resize(n * 3);
         swap_.resize(n);
         residual_.resize(n);
+        exclusive_.resize(n);
         ring_.assign(view == pm::kViewRing ? n : 0, 0.0f);
         matchedB_.resize(view == pm::kViewPlateB ? n * 3 : 0);
         pm::PlateViews v;
         v.swap = swap_.data();
         v.residual = residual_.data();
+        v.exclusive = exclusive_.data();
         v.ring = view == pm::kViewRing ? ring_.data() : nullptr;
         v.matchedB = view == pm::kViewPlateB ? matchedB_.data() : nullptr;
         pm::mergePlates(aRgb_.data(), aMatte_.data(), bRgb_.data(), bMatte_.data(), haveKeep ? keep_buf_.data() : nullptr,
@@ -355,7 +358,8 @@ class PlateMergeEffect : public OFX::ImageEffect {
         const int col = x - sb.x1;
         const bool inside = src && row >= 0 && row < h && col >= 0 && col < w;
         const size_t i = inside ? size_t(row) * w + col : 0;
-        const float a = !inside || !merged ? 0.0f : matteOut == pm::kMatteResidual ? residual_[i] : swap_[i];
+        const float a = !inside || !merged ? 0.0f : matteOut == pm::kMatteResidual ? residual_[i]
+                           : matteOut == pm::kMatteExclusive ? exclusive_[i] : swap_[i];
         if (oc == 1) {
           px[0] = a;
           continue;
@@ -371,7 +375,8 @@ class PlateMergeEffect : public OFX::ImageEffect {
         } else if (view == pm::kViewPlateB) {
           rgb = &matchedB_[3 * i];
         } else {
-          grey = view == pm::kViewSwap ? swap_[i] : view == pm::kViewResidual ? residual_[i] : ring_[i];
+          grey = view == pm::kViewSwap ? swap_[i] : view == pm::kViewResidual ? residual_[i]
+                 : view == pm::kViewExclusive ? exclusive_[i] : ring_[i];
         }
         px[0] = rgb ? rgb[0] : grey;
         px[1] = rgb ? rgb[1] : grey;
@@ -399,7 +404,7 @@ class PlateMergeEffect : public OFX::ImageEffect {
          "match=%d | plateB %s keep %s | %s: swap %ld residual %ld ring %ld matched %d gain %+.3f %+.3f %+.3f | read "
          "%.1f merge %.1f write %.1f render %.1f ms%s%s",
          args.time, w, h, args.renderScale.x, win.x1, win.y1, win.x2, win.y2, pm::kViewNames[view],
-         pm::kMatteOutNames[matteOut == pm::kMatteResidual], pm::kModeNames[ui.mode == 1], p.growPx, p.featherPx,
+         pm::kMatteOutNames[matteOut], pm::kModeNames[ui.mode == 1], p.growPx, p.featherPx,
          int(p.levelMatch), bLog.c_str(), keepLog.c_str(), merged ? "merged" : "passed through", info.swapPixels,
          info.residualPixels, info.ringPixels, int(info.matched), info.globalGainStops[0], info.globalGainStops[1],
          info.globalGainStops[2], readMs, mergeMs, writeMs, msSince(t0), warning.empty() ? "" : " | ",
@@ -474,7 +479,7 @@ class PlateMergeEffect : public OFX::ImageEffect {
   std::string lastOutputCs_;
   bool outputLogged_ = false;
   std::string lastFooter_;
-  std::vector<float> aRgb_, aMatte_, bRgb_, bMatte_, keep_buf_, result_, swap_, residual_, ring_, matchedB_;
+  std::vector<float> aRgb_, aMatte_, bRgb_, bMatte_, keep_buf_, result_, swap_, residual_, exclusive_, ring_, matchedB_;
 };
 
 template <class D>
@@ -606,13 +611,16 @@ class PlateMergeFactory : public OFX::PluginFactoryHelper<PlateMergeFactory> {
                         "What the image output shows. Result: the merged plate. Plate A: the front input. Plate B "
                         "Matched: plate B after Level Match. Swap Matte: where plate B is taken (white). Residual: "
                         "where both persons are, so neither plate has a clean pixel. Ring: the pixels Level Match "
-                        "compares.",
+                        "compares. Exclusive: where exactly one person is (A only or B only, the overlap left out): "
+                        "the places where the other plate's background, and any reflection or shadow in it, comes "
+                        "through.",
                         pm::kViewNames, pm::kViewCount, pm::kViewResult, gMain);
     view->setAnimates(false);
     choice(kPMatteOut, "Matte Out",
            "What the node's matte output carries. Swap Matte: where plate B was taken (for a comp in Batch). "
-           "Residual: where both persons are (for an inpaint or a check).",
-           pm::kMatteOutNames, 2, pm::kMatteSwap, gMain);
+           "Residual: where both persons are (for an inpaint or a check). Exclusive: where exactly one person "
+           "is (A only or B only), to check or fix the comp where the other plate shows through.",
+           pm::kMatteOutNames, pm::kMatteOutCount, pm::kMatteSwap, gMain);
     auto* version = labelled(desc.defineStringParam("version"), "Version", "");
     version->setStringType(OFX::eStringTypeLabel);
     version->setDefault(PT_VERSION " (" MR_GIT ")");

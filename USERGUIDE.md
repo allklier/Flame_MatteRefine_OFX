@@ -979,6 +979,9 @@ person to the Plate B sockets; optionally a roto to **Keep A** for anything plat
 it, such as a window reflection of another actor or a shadow you want from take A. The image output is the merged plate;
 the matte output is the **Swap Matte** (where plate B was taken, for a comp in Batch) or, with **Matte Out** Residual, the
 pixels where both persons are and neither take has a clean background.
+**Matte Out** Exclusive gives only the places where exactly one person is (A only or B only, the overlap left out): the
+small areas where the other take's background comes through. Check them for a reflection or shadow of a moving person that
+came along, and use the matte to comp a fix in. **View** has the same three mattes to look at.
 
 **Mattes: tight, then grow.** Give the node tight mattes of the persons (LTX Alpha Gen, cleaned in Matte Refine if needed)
 and let **Grow px** reach past what the matte misses: soft shadows, defocus and motion-blur halos, a faint glow. Raise Grow

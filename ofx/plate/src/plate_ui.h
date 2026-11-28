@@ -11,12 +11,14 @@ namespace mr {
 namespace plate {
 
 // View (choice indexes stored in setups: append only).
-enum View { kViewResult = 0, kViewPlateA = 1, kViewPlateB = 2, kViewSwap = 3, kViewResidual = 4, kViewRing = 5 };
-constexpr int kViewCount = 6;
+enum View { kViewResult = 0, kViewPlateA = 1, kViewPlateB = 2, kViewSwap = 3, kViewResidual = 4, kViewRing = 5,
+            kViewExclusive = 6 };
+constexpr int kViewCount = 7;
 extern const char* const kViewNames[kViewCount];
 // What the node's matte (alpha) output carries.
-enum MatteOut { kMatteSwap = 0, kMatteResidual = 1 };
-extern const char* const kMatteOutNames[2];
+enum MatteOut { kMatteSwap = 0, kMatteResidual = 1, kMatteExclusive = 2 };
+constexpr int kMatteOutCount = 3;
+extern const char* const kMatteOutNames[kMatteOutCount];
 extern const char* const kModeNames[2];
 
 inline int clampView(int v) { return v < 0 || v >= kViewCount ? kViewResult : v; }
