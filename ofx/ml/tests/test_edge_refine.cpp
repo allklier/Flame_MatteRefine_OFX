@@ -1,7 +1,8 @@
 // Edge Refine (B1) core with fake models: outside the band bit-identical (decision 17), a
 // truth-returning model fixes the synthetic "coarse" and "eroded" edges, Mix 0 / 1, Only Grey,
 // abort mid-way, tile coverage, in place, tiny frames, the model input (clamp only, no gamma); Outer px
-// (the asymmetric band for hair: trimap, weights, untouched beyond, 0 = the earlier rule bit for bit).
+// (the asymmetric band for hair: trimap, weights, untouched beyond, 0 = the earlier rule bit for bit); the
+// Limit weight (F1: untouched outside, unlimited result inside, fewer tiles).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -214,7 +215,63 @@ void testOuter() {
 
 }  // namespace
 
+// The Limit (RefineParams::weight, F1): weight 0 = the input bit for bit, weight 1 = the result without a
+// weight bit for bit, between = the blend scaled by it; tiles whose unknown pixels are all outside drop.
+void testLimit() {
+  const int w = 640, h = 360;
+  const synth::Scene s = synth::make("all", w, h);
+  RefineParams p;
+  p.bandPx = 6;
+  p.tile = 128;
+  p.overlap = 16;
+  std::vector<float> region(size_t(w) * h, 0.0f);  // 0 left of x = 300, a 40 px ramp, 1 from x = 340
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x) region[size_t(y) * w + x] = std::min(1.0f, std::max(0.0f, (x - 300) / 40.0f));
+  FrameRunner fr(&s.truth, w, h);
+  std::vector<float> full(s.matte.size()), lim(s.matte.size());
+  RefineStats stFull, stLim;
+  refineEdge(s.matte.data(), s.rgb.data(), full.data(), w, h, p, fr, &stFull);
+  const int callsFull = fr.calls;
+  fr.calls = 0;
+  RefineParams q = p;
+  q.weight = region.data();
+  refineEdge(s.matte.data(), s.rgb.data(), lim.data(), w, h, q, fr, &stLim);
+  long outside = 0, inside = 0, between = 0, nOut = 0, nIn = 0;
+  for (size_t i = 0; i < lim.size(); ++i) {
+    const float r = region[i];
+    if (r == 0.0f) {
+      ++nOut;
+      outside += lim[i] != s.matte[i];
+    } else if (r == 1.0f) {
+      ++nIn;
+      inside += lim[i] != full[i];
+    } else {
+      // |lim - in| <= |full - in| (+ rounding), on the same side.
+      between += std::fabs(lim[i] - s.matte[i]) > std::fabs(full[i] - s.matte[i]) + 1e-6f ||
+                 (lim[i] - s.matte[i]) * (full[i] - s.matte[i]) < 0;
+    }
+  }
+  std::printf("limit: tiles %d -> %d (model calls %d -> %d), outside %ld/%ld px changed, inside %ld/%ld px differ "
+              "from the unlimited result, ramp violations %ld\n",
+              stFull.tiles, stLim.tiles, callsFull, fr.calls, outside, nOut, inside, nIn, between);
+  CHECK(outside == 0 && inside == 0 && between == 0);
+  CHECK(stLim.tiles < stFull.tiles && fr.calls == stLim.tiles && stLim.tiles > 0);
+  CHECK(stLim.pixelsChanged > 0 && stLim.pixelsChanged < stFull.pixelsChanged);
+  // All-zero weight: no tile, the input; all-one weight: the unlimited result bit for bit.
+  std::vector<float> zeros(region.size(), 0.0f), ones(region.size(), 1.0f), nan(region.size(), std::nanf(""));
+  for (const std::vector<float>* wt : {&zeros, &nan}) {
+    fr.calls = 0;
+    q.weight = wt->data();
+    refineEdge(s.matte.data(), s.rgb.data(), lim.data(), w, h, q, fr, &stLim);
+    CHECK(lim == s.matte && stLim.tiles == 0 && fr.calls == 0);
+  }
+  q.weight = ones.data();
+  refineEdge(s.matte.data(), s.rgb.data(), lim.data(), w, h, q, fr, &stLim);
+  CHECK(lim == full && stLim.tiles == stFull.tiles);
+}
+
 int main() {
+  testLimit();
   testOuter();
   testScene("coarse", 0.5);
   testScene("eroded", 0.5);

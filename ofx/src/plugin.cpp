@@ -36,6 +36,7 @@
 #include "ops/edge_width.h"
 #include "ops/fill_holes.h"
 #include "ops/foreground_colour.h"
+#include "ops/region_limit.h"
 #include "ops/shrink_grow.h"
 #include "ops/snap_to_image.h"
 #include "ops/solid_core.h"
@@ -59,6 +60,7 @@ using namespace mr;
 
 constexpr const char* kPluginId = "com.janklier.matterefine";
 constexpr const char* kPluginLabel = "Matte Refine";
+constexpr const char* kLimitClip = "Limit";  // optional mask (F1, docs/region_limit.md); stored in setups: never rename
 constexpr const char* kPView = "view";
 constexpr const char* kPView2 = "view2";  // the same View on tab 2, kept equal (decision 23)
 constexpr const char* kPFhEnable = "fhEnable";
@@ -149,7 +151,8 @@ int componentCount(OFX::PixelComponentEnum c) {
 float clamp01(float v) { return v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f; }  // NaN -> 0
 
 // The input matte (decision 4), top-down (OFX rows are bottom-up), clamped to 0-1 (decision 5).
-std::vector<float> extractMatte(const OFX::Image& src) {
+// rgbIsMatte: a 3-channel image gives its red (the Limit mask); else 1.0 (no alpha).
+std::vector<float> extractMatte(const OFX::Image& src, bool rgbIsMatte = false) {
   const OfxRectI sb = src.getBounds();
   const int w = sb.x2 - sb.x1, h = sb.y2 - sb.y1, sc = componentCount(src.getPixelComponents());
   std::vector<float> matte(size_t(w) * h);
@@ -157,7 +160,7 @@ std::vector<float> extractMatte(const OFX::Image& src) {
     const auto* p = static_cast<const float*>(src.getPixelAddress(sb.x1, y));
     float* m = &matte[size_t(sb.y2 - 1 - y) * w];
     for (int x = 0; x < w; ++x, p += sc) {
-      m[x] = clamp01(sc == 1 ? p[0] : sc == 4 ? p[3] : 1.0f);
+      m[x] = clamp01(sc == 1 ? p[0] : sc == 4 ? p[3] : rgbIsMatte ? p[0] : 1.0f);
     }
   }
   return matte;
@@ -185,6 +188,7 @@ class MatteRefineEffect : public OFX::ImageEffect {
  public:
   explicit MatteRefineEffect(OfxImageEffectHandle handle) : ImageEffect(handle) {
     src_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
+    limit_ = fetchClip(kLimitClip);
     dst_ = fetchClip(kOfxImageEffectOutputClipName);
     view_ = fetchChoiceParam(kPView);
     view2_ = fetchChoiceParam(kPView2);
@@ -339,6 +343,51 @@ class MatteRefineEffect : public OFX::ImageEffect {
         inLog = b;
       }
     }
+    // Limit (F1, docs/region_limit.md): connected, every op acts only inside it (its weight blends each
+    // op's result with that op's input); unusable, nothing changes. Not connected: the code paths of before.
+    std::vector<float> limitW;
+    std::string limitLog;
+    if (mi && limit_->isConnected()) {
+      std::string problem;
+      std::unique_ptr<OFX::Image> li;
+      try {
+        li.reset(limit_->fetchImage(args.time));
+      } catch (const std::exception& e) {
+        problem = std::string("fetch failed: ") + e.what();
+      }
+      if (problem.empty() && !li) problem = "no image from the host";
+      if (problem.empty() && li->getPixelDepth() != OFX::eBitDepthFloat) problem = "not 32-bit float";
+      if (problem.empty()) {
+        const OfxRectI lb = li->getBounds();
+        if (lb.x1 != sb.x1 || lb.y1 != sb.y1 || lb.x2 != sb.x2 || lb.y2 != sb.y2) {
+          char b[120];
+          std::snprintf(b, sizeof b, "size %dx%d, the picture %dx%d", lb.x2 - lb.x1, lb.y2 - lb.y1, w, h);
+          problem = b;
+        }
+      }
+      if (problem.empty()) {
+        limitW = extractMatte(*li, true);
+        long long inside = 0;
+        for (float v : limitW) inside += v > 0.0f;
+        char b[120];
+        std::snprintf(b, sizeof b, " limit %d ch, %.2f%% of the frame,", componentCount(li->getPixelComponents()),
+                      100.0 * inside / std::max<size_t>(limitW.size(), 1));
+        limitLog = b;
+        if (inside == 0 && warning.empty()) warning = "The Limit input is empty: nothing is changed.";
+      } else {
+        limitW.assign(matte.size(), 0.0f);  // a Limit that cannot be read: change nothing
+        limitLog = " limit UNUSABLE (" + problem + "),";
+        if (warning.empty()) warning = "The Limit input cannot be used (" + problem + "): nothing is changed.";
+      }
+    }
+    const float* region = limitW.empty() ? nullptr : limitW.data();
+    std::vector<float> before;  // each op's input while a Limit is connected
+    auto opStart = [&](const std::vector<float>& v) {
+      if (region) before = v;
+    };
+    auto opEnd = [&](std::vector<float>& v, int channels) {
+      if (region) limitToRegion(before.data(), v.data(), region, v.size() / size_t(channels), channels);
+    };
     const auto t1 = std::chrono::steady_clock::now();
 
     // The operations, in their fixed order (decision 3).
@@ -363,7 +412,9 @@ class MatteRefineEffect : public OFX::ImageEffect {
       p.fringePx *= scale;
       CleanBackgroundStats st;
       const auto c0 = std::chrono::steady_clock::now();
+      opStart(result);
       cleanBackground(result.data(), result.data(), w, h, p, &st);
+      opEnd(result, 1);
       char b[200];
       std::snprintf(b, sizeof b, " clean [island=%.3g%% below=%.3g crush=%.3g/%.3g] %.1f ms (%d islands, %lld px removed, %lld crushed)",
                     p.maxIslandPercent, p.backgroundBelow, p.crushPx, p.featherPx, since(c0),
@@ -384,7 +435,9 @@ class MatteRefineEffect : public OFX::ImageEffect {
       p.closedBottom = fhClosedBottom_->getValueAtTime(args.time);
       FillHolesStats st;
       const auto f0 = std::chrono::steady_clock::now();
+      opStart(result);
       fillHoles(result.data(), result.data(), w, h, p, &st);
+      opEnd(result, 1);
       char b[400];
       std::snprintf(b, sizeof b,
                     " fillHoles [thr=%.3g max=%.3g%% bridge=%.3g rim=%.3g closed=%s%s%s%s] %.1f ms "
@@ -407,7 +460,9 @@ class MatteRefineEffect : public OFX::ImageEffect {
       p.featherPx = scFeather_->getValueAtTime(args.time) * args.renderScale.x;
       SolidCoreStats st;
       const auto c0 = std::chrono::steady_clock::now();
+      opStart(result);
       solidCore(result.data(), result.data(), w, h, p, &st);
+      opEnd(result, 1);
       char b[160];
       std::snprintf(b, sizeof b,
                     " solidCore [depth=%.3g feather=%.3g edge=%.3g] %.1f ms (%lld px changed)",
@@ -424,7 +479,9 @@ class MatteRefineEffect : public OFX::ImageEffect {
       p.edgeAt = float(val(csEdgeAt_));
       ContourSmoothStats st;
       const auto c0 = std::chrono::steady_clock::now();
+      opStart(result);
       contourSmooth(result.data(), result.data(), w, h, p, &st);
+      opEnd(result, 1);
       char b[200];
       std::snprintf(b, sizeof b, " smooth [%.3g px, max %.3g, corner %.3g, edge %.3g] %.1f ms (%lld px changed%s)",
                     p.smoothPx, p.maxShiftPx, p.cornerDeg, p.edgeAt, since(c0), st.pixelsChanged,
@@ -438,7 +495,9 @@ class MatteRefineEffect : public OFX::ImageEffect {
       growPx = std::max(0.0, val(sgAmount_));
       ShrinkGrowStats st;
       const auto c0 = std::chrono::steady_clock::now();
+      opStart(result);
       shrinkGrow(result.data(), result.data(), w, h, p, &st);
+      opEnd(result, 1);
       char b[160];
       std::snprintf(b, sizeof b, " shrinkGrow [%.3g px] %.1f ms (%d passes, %lld px changed)",
                     p.amountPx, since(c0), st.passes, st.pixelsChanged);
@@ -450,7 +509,9 @@ class MatteRefineEffect : public OFX::ImageEffect {
       p.amount = val(ewMix_);
       EdgeWidthStats st;
       const auto c0 = std::chrono::steady_clock::now();
+      opStart(result);
       edgeWidth(result.data(), result.data(), w, h, p, &st);
+      opEnd(result, 1);
       char b[160];
       std::snprintf(b, sizeof b, " edgeWidth [%.3g px, mix %.3g] %.1f ms (%lld px changed)",
                     p.widthPx, p.amount, since(c0), st.pixelsChanged);
@@ -466,7 +527,7 @@ class MatteRefineEffect : public OFX::ImageEffect {
       p.fromPicture = val(snFromPicture_);
       SnapStats st;
       const auto c0 = std::chrono::steady_clock::now();
-      snapToImage(result.data(), rgb.data(), result.data(), w, h, p, &st);
+      snapToImage(result.data(), rgb.data(), result.data(), w, h, p, &st, region);  // its own weight
       char b[200];
       std::snprintf(b, sizeof b, " snap [r %.3g, band %.3g, detail %.3g, picture %.3g] %.1f ms (%lld px changed, max %.3f)",
                     p.radiusPx, p.bandPx, p.detail, p.fromPicture, since(c0), st.pixelsChanged, st.maxChange);
@@ -491,6 +552,7 @@ class MatteRefineEffect : public OFX::ImageEffect {
       fg.resize(rgb.size());
       const auto c0 = std::chrono::steady_clock::now();
       foregroundColour(rgb.data(), result.data(), fg.data(), w, h, p, &st);
+      if (region) limitToRegion(rgb.data(), fg.data(), region, size_t(w) * h, 3);  // the picture outside
       char b[160];
       std::snprintf(b, sizeof b,
                     " fgColour [smooth %.3g, extend %.3g, ignore %.3g, mix %.3g] %.1f ms (%lld edge px, %lld ignored)",
@@ -562,8 +624,9 @@ class MatteRefineEffect : public OFX::ImageEffect {
       LOGW("render: persistent message FAILED: %s", e.what());
     }
     const auto t2 = std::chrono::steady_clock::now();
-    LOGD("render t=%g %dx%d scale=%g view=%s:%s read %.1f ms,%s total %.1f ms%s%s",
+    LOGD("render t=%g %dx%d scale=%g view=%s:%s%s read %.1f ms,%s total %.1f ms%s%s",
          args.time, w, h, args.renderScale.x, kViewNames[std::min(std::max(view, 0), 4)], inLog.c_str(),
+         limitLog.c_str(),
          std::chrono::duration<double, std::milli>(t1 - t0).count(), opLog.c_str(),
          std::chrono::duration<double, std::milli>(t2 - t0).count(), warning.empty() ? "" : " | ",
          warning.c_str());
@@ -673,6 +736,7 @@ class MatteRefineEffect : public OFX::ImageEffect {
   }
 
   OFX::Clip* src_;
+  OFX::Clip* limit_;
   OFX::Clip* dst_;
   OFX::ChoiceParam* view_;
   OFX::BooleanParam* fhEnable_;
@@ -835,6 +899,16 @@ class MatteRefineFactory : public OFX::PluginFactoryHelper<MatteRefineFactory> {
     src->addSupportedComponent(OFX::ePixelComponentRGBA);
     src->addSupportedComponent(OFX::ePixelComponentRGB);
     src->setSupportsTiles(false);  // mandatory: the picture, the matte in its alpha (decision 4)
+    // Limit (F1, docs/region_limit.md): an optional mask, declared as Matte Merge's Focus Region (a mask
+    // arrives Alpha-only in Flame); unconnected, the node works as before.
+    OFX::ClipDescriptor* lim = desc.defineClip(kLimitClip);
+    lim->addSupportedComponent(OFX::ePixelComponentAlpha);
+    lim->addSupportedComponent(OFX::ePixelComponentRGBA);
+    lim->addSupportedComponent(OFX::ePixelComponentRGB);
+    lim->setIsMask(true);
+    lim->setOptional(true);
+    lim->setSupportsTiles(false);
+    lim->setLabels("Limit", "Limit", "Limit");
     OFX::ClipDescriptor* dst = desc.defineClip(kOfxImageEffectOutputClipName);
     dst->addSupportedComponent(OFX::ePixelComponentRGBA);
     dst->addSupportedComponent(OFX::ePixelComponentAlpha);

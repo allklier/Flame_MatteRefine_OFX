@@ -27,6 +27,7 @@
 
 #include "model_table.h"
 #include "ops/edge_field.h"
+#include "ops/region_limit.h"
 #include "render_chain.h"
 #include "runner_client.h"
 #include "smart_fill_ref.h"
@@ -1017,6 +1018,67 @@ void testJumpChain() {
 
 }  // namespace
 
+// The Limit (ChainParams::region, F1): every step blended by the region on its own input (Jump Repair and
+// Smart Fill afterwards, Temporal and Edge Refine through their weight), the steps by hand; outside the
+// region the input bit for bit (a jump blob there stays), an all-one region = no region bit for bit, and
+// Edge Refine runs fewer tiles.
+void testLimitChain() {
+  Seq q;
+  const int t = 3, w = q.w, h = q.h;
+  const size_t n = size_t(w) * h;
+  for (int y = 20; y < 30; ++y)  // a one-frame blob (as testJumpChain), outside the region
+    for (int x = 20; x < 30; ++x) q.s.frames[size_t(t)].matte[size_t(y) * w + x] = 1.0f;
+  std::vector<float> region(n), ones(n, 1.0f);  // 0 left of x = 200, a 40 px ramp, 1 from x = 240
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x) region[size_t(y) * w + x] = std::min(1.0f, std::max(0.0f, (x - 200) / 40.0f));
+  MaskSeg seg;
+  seg.mask.assign(n, 1.0f);
+  ChainParams p;
+  p.jumpRepair = p.temporal = p.smartFill = p.edgeRefine = true;
+  p.er.bandPx = 6;
+  p.er.tile = 128;
+  const Neighbours nb = neighboursOf(q, t, {-2, -1, 1, 2});
+  p.neighbours = &nb;
+  std::vector<float> mid, out, full, tmo, jo;
+  ChainResult r, rf;
+  FakeTiles tf;
+  runChain(q.m(t), q.rgb(t), w, h, p, seg, tf, &mid, &full, &rf);
+  p.region = ones.data();
+  FakeTiles t1;
+  runChain(q.m(t), q.rgb(t), w, h, p, seg, t1, &mid, &out, &r);
+  CHECK(sameBits(out, full) && r.er.tiles == rf.er.tiles);
+  p.region = region.data();
+  FakeTiles tl;
+  runChain(q.m(t), q.rgb(t), w, h, p, seg, tl, &mid, &out, &r, std::function<bool()>(), nullptr,
+           std::function<void()>(), &tmo, &jo);
+  // By hand: each step on the previous one's output, blended by the region.
+  const float* fr[2 * kJumpReach + 1] = {nullptr};
+  fr[kJumpReach] = q.m(t);
+  for (size_t i = 0; i < nb.offsets.size(); ++i) fr[nb.offsets[i] + kJumpReach] = nb.frames[i].matte.data();
+  std::vector<float> j(n), tm(n), sf(n), er(n);
+  repairJumps(fr, w, h, jumpParams(p.jr), j.data());
+  mr::limitToRegion(q.m(t), j.data(), region.data(), n);
+  std::vector<TemporalFrame> v = {{q.rgb(2), q.m(2)}, {q.rgb(t), j.data()}, {q.rgb(4), q.m(4)}};
+  stabilise(v.data(), 3, 1, w, h, temporalParams(p.tm, 1.0), tm.data(), nullptr, region.data());
+  smartFill(tm.data(), q.rgb(t), w, h, smartFillParams(p.sf, 1.0), seg, sf.data());
+  mr::limitToRegion(tm.data(), sf.data(), region.data(), n);
+  RefineParams rp = p.er;
+  rp.weight = region.data();
+  FakeTiles t2;
+  refineEdge(sf.data(), q.rgb(t), er.data(), w, h, rp, t2, nullptr);
+  CHECK(!r.jFailed && !r.tFailed && !r.sfFailed && !r.erFailed);
+  CHECK(sameBits(jo, j) && sameBits(tmo, tm) && sameBits(mid, sf) && sameBits(out, er));
+  long outside = 0, changedIn = 0;
+  for (size_t i = 0; i < n; ++i) {
+    if (region[i] == 0.0f) outside += out[i] != q.m(t)[i];
+    else changedIn += out[i] != q.m(t)[i];
+  }
+  const bool blobKept = out[size_t(25) * w + 25] == 1.0f && full[size_t(25) * w + 25] < 0.01f;
+  std::printf("limit chain: outside %ld px changed, inside %ld changed, blob outside kept %d, tiles %d -> %d\n",
+              outside, changedIn, int(blobKept), rf.er.tiles, r.er.tiles);
+  CHECK(outside == 0 && changedIn > 100 && blobKept && r.er.tiles < rf.er.tiles && tl.calls == r.er.tiles);
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) return 2;
   gFake = argv[1];
@@ -1048,6 +1110,7 @@ int main(int argc, char** argv) {
   test("temporal chain", testTemporalChain);
   test("temporal sequence", testTemporalSequence);
   test("jump chain", testJumpChain);
+  test("limit chain", testLimitChain);
   {
     RunnerClientOptions o = opts();
     RunnerClient(o).quit(nullptr);

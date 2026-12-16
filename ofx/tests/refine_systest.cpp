@@ -3,11 +3,14 @@
 // mandatory Source (picture on the front, matte in its alpha), no "Matte" clip; the rendered alpha
 // equals running the ops directly on a synthetic matte; Snap to Image and Edge Colour Unmix use
 // Source's RGB; the footers (RGB-only Source, constant alpha, non-linear picture for Edge Colour
-// Unmix, decision 24); the output colourspace answers (23); Save Matte and Analyze Frame read Source.
+// Unmix, decision 24); the output colourspace answers (23); Save Matte and Analyze Frame read Source; the
+// optional Limit mask (F1): unconnected = as before, every op bit-identical outside it, all-one = unconnected.
 // Usage: refine_systest <MatteRefine.ofx> <scratch HOME folder> (never the real HOME).
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -68,6 +71,9 @@ Feed rgbaFeed(const std::vector<float>* rgb, const std::vector<float>* alpha) {
               },
               4};
 }
+Feed alphaFeed(const std::vector<float>* m) {
+  return Feed{[m](int, int, int, std::vector<float>& o) { o = *m; }, 1};
+}
 Feed rgbFeed(const std::vector<float>* rgb) {
   return Feed{[rgb](int, int, int, std::vector<float>& o) { o = *rgb; }, 3};
 }
@@ -121,7 +127,11 @@ int main(int argc, char** argv) {
   CHECK(d.props.props[kOfxImageEffectPropSupportedContexts].size() == 1);
   CHECK(d.clips.count("Matte") == 0);
   CHECK(d.clips.count(kOfxImageEffectSimpleSourceClipName) && d.clips.count(kOfxImageEffectOutputClipName) &&
-        d.clips.size() == 2);
+        d.clips.count("Limit") && d.clips.size() == 3);
+  if (d.clips.count("Limit")) {  // F1: an optional mask, as Matte Merge's Focus Region
+    const PropSet& lp = d.clips["Limit"]->props;
+    CHECK(lp.getInt(kOfxImageClipPropOptional, 0, 0) == 1 && lp.getInt(kOfxImageClipPropIsMask, 0, 0) == 1);
+  }
   if (d.clips.count(kOfxImageEffectSimpleSourceClipName)) {
     const PropSet& sp = d.clips[kOfxImageEffectSimpleSourceClipName]->props;
     CHECK(sp.getInt(kOfxImageClipPropOptional, 0, 0) == 0);
@@ -230,6 +240,90 @@ int main(int argc, char** argv) {
   CHECK(noMatte->persistent ==
         "The input matte is constant 1.00: no matte on the source alpha. Connect the matte to the node's second "
         "socket (source alpha).");
+
+  // 8. Limit (F1, docs/region_limit.md): every op on; a soft region (0 left of x = 400, a 80 px ramp, 1 from
+  // x = 480). Outside it the output is the input (alpha) and the picture (RGB, Edge Colour Unmix) bit for
+  // bit; an all-one Limit = no Limit bit for bit; an empty one changes nothing (footer).
+  {
+    std::vector<float> region(size_t(W) * H), ones(region.size(), 1.0f), zeros(region.size(), 0.0f);
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x) region[size_t(y) * W + x] = std::min(1.0f, std::max(0.0f, (x - 400) / 80.0f));
+    auto allOn = [&](Instance& in) {
+      for (const char* b : {"cbEnable", "fhEnable", "scEnable", "csEnable", "sgEnable", "ewEnable", "snEnable", "fgEnable"})
+        in.setBool(b, true);
+      in.setDouble("ewWidth", 4.0);
+      setSourceColourspace(in, "ACEScg");
+    };
+    auto make = [&](const std::vector<float>* lim) {
+      Feeds f;
+      f[kOfxImageEffectSimpleSourceClipName] = rgbaFeed(&sc.rgb, &sc.matte);
+      if (lim) f["Limit"] = alphaFeed(lim);
+      auto i = host.createInstance(W, H, 1, f, ocioPath);
+      allOn(*i);
+      return i;
+    };
+    auto plain = make(nullptr), limited = make(&region), all = make(&ones), none = make(&zeros);
+    const Rendered rp = plain->render(0), rl = limited->render(0), ra = all->render(0), rz = none->render(0);
+    CHECK(rp.status == kOfxStatOK && rl.status == kOfxStatOK && ra.status == kOfxStatOK && rz.status == kOfxStatOK);
+    // FNV-1a of the values where the region is 0: the input's and the limited output's must match.
+    auto hashOutside = [&](const Rendered& r, bool rgb) {
+      uint64_t hsh = 1469598103934665603ull;
+      for (int row = 0; row < H; ++row)
+        for (int x = 0; x < W; ++x) {
+          if (region[size_t(row) * W + x] != 0.0f) continue;
+          for (int c = rgb ? 0 : 3; c < (rgb ? 3 : 4); ++c) {
+            uint32_t b;
+            std::memcpy(&b, &r.px(x, row)[c], 4);
+            hsh = (hsh ^ b) * 1099511628211ull;
+          }
+        }
+      return hsh;
+    };
+    uint64_t inA = 1469598103934665603ull, inRgb = inA;
+    long outsideA = 0, outsideRgb = 0, insideA = 0, plainOutside = 0;
+    for (int row = 0; row < H; ++row)
+      for (int x = 0; x < W; ++x) {
+        const size_t i = size_t(row) * W + x;
+        const float* q = rl.px(x, row);
+        if (region[i] != 0.0f) {
+          insideA += q[3] != sc.matte[i];
+          continue;
+        }
+        uint32_t b;
+        std::memcpy(&b, &sc.matte[i], 4);
+        inA = (inA ^ b) * 1099511628211ull;
+        for (int c = 0; c < 3; ++c) {
+          std::memcpy(&b, &sc.rgb[i * 3 + c], 4);
+          inRgb = (inRgb ^ b) * 1099511628211ull;
+          outsideRgb += q[c] != sc.rgb[i * 3 + c];
+        }
+        outsideA += q[3] != sc.matte[i];
+        plainOutside += rp.px(x, row)[3] != sc.matte[i];
+      }
+    const uint64_t outA = hashOutside(rl, false), outRgb = hashOutside(rl, true);
+    std::printf("limit: outside the region alpha hash in %016llx out %016llx (%ld px differ; without the Limit %ld), "
+                "RGB in %016llx out %016llx (%ld values differ); inside %ld px changed; footer '%s'\n",
+                (unsigned long long)inA, (unsigned long long)outA, outsideA, plainOutside, (unsigned long long)inRgb,
+                (unsigned long long)outRgb, outsideRgb, insideA, limited->persistent.c_str());
+    CHECK(inA == outA && outsideA == 0 && inRgb == outRgb && outsideRgb == 0 && insideA > 0 && plainOutside > 0);
+    CHECK(limited->persistent.empty());
+    long allDiff = 0;
+    for (int c = 0; c < 4; ++c)
+      for (int row = 0; row < H; ++row)
+        for (int x = 0; x < W; ++x) allDiff += std::memcmp(&ra.px(x, row)[c], &rp.px(x, row)[c], 4) != 0;
+    std::printf("limit all-one: %ld values differ from no Limit; empty Limit: alpha differs from the input at %ld px, "
+                "footer '%s'\n",
+                allDiff, diffChannel(rz, sc.matte, 3), none->persistent.c_str());
+    CHECK(allDiff == 0 && all->persistent.empty());
+    CHECK(diffChannel(rz, sc.matte, 3) == 0 && none->persistent == "The Limit input is empty: nothing is changed.");
+    // Disconnected again: the plain result.
+    limited->setFeed("Limit", Feed{});
+    const Rendered rd = limited->render(0);
+    long dd = 0;
+    for (int row = 0; row < H; ++row)
+      for (int x = 0; x < W; ++x) dd += std::memcmp(rd.px(x, row), rp.px(x, row), 16) != 0;
+    CHECK(dd == 0);
+  }
 
   std::printf("echoes %d, max echo depth %d, host errors %zu\n", inst->echoes, inst->maxEchoDepth, host.errors.size());
   for (const auto& e : host.errors) std::printf("host error: %s\n", e.c_str());

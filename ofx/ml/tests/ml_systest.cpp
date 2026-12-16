@@ -6,7 +6,8 @@
 // Jump Repair off = the input matte bit for bit and frame t fetched alone; on = the core run directly
 // on the same mattes, neighbours t +- 2 fetched; frame 0 passes through with the footer; the View
 // "Jumps" colours (a blob kept as motion red; with Motion Guards off it is repaired, green); Span 3
-// widens the fetch to t +- 4; user edits do not recurse.
+// widens the fetch to t +- 4; the optional Limit mask (F1): described as a mask, outside it the input bit
+// for bit, an all-one Limit = no Limit; user edits do not recurse.
 // Usage: ml_systest <MatteRefineML.ofx> <scratch HOME folder> (never the real HOME).
 #include <sys/stat.h>
 
@@ -78,6 +79,11 @@ int main(int argc, char** argv) {
     CHECK(vp.props.at(kOfxParamPropChoiceOption).size() == 6 && vp.getStr(kOfxParamPropChoiceOption, 4) == "Holes" &&
           vp.getStr(kOfxParamPropChoiceOption, 5) == "Jumps");
   }
+  // The Limit clip (F1): optional, a mask, as Matte Merge's Focus Region.
+  CHECK(d.clips.count("Limit") && d.clips.size() == 3);
+  if (d.clips.count("Limit"))
+    CHECK(d.clips["Limit"]->props.getInt(kOfxImageClipPropOptional, 0, 0) == 1 &&
+          d.clips["Limit"]->props.getInt(kOfxImageClipPropIsMask, 0, 0) == 1);
   // 2. Layout: groups in definition order = chain order, each param right after its group's earlier
   // params (one column each), at most 5 rows per column, at most 6 columns on the tab.
   {
@@ -216,6 +222,41 @@ int main(int argc, char** argv) {
   CHECK(r.status == kOfxStatOK && alphaOf(r) == byHand(t2, 3) && alphaOf(r) != s.matte[size_t(t2)]);
   CHECK(fetched.size() == 9);
   std::printf("span 3: fetched %zu frames\n", fetched.size());
+  // Limit (F1): Jump Repair at t = 3 with the region 1 right of the jump's centre, 0 left of it: the left
+  // half of the jump stays (bit for bit the input), the right half is repaired as without a Limit; an
+  // all-one Limit = no Limit.
+  {
+    const synth::JumpDefect& j = s.defects[0];
+    std::vector<float> region(size_t(W) * H), ones(region.size(), 1.0f);
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x) region[size_t(y) * W + x] = x >= int(j.cx) ? 1.0f : 0.0f;
+    Feeds lf = feeds;
+    lf["Limit"] = Feed{[&](int, int, int, std::vector<float>& o) { o = region; }, 1};
+    auto li = host.createInstance(W, H, s.frames, lf);
+    li->setBool("erEnable", false);
+    li->setInt("view", 1);
+    li->setBool("jrEnable", true);
+    const std::vector<float> full = byHand(t, 1), in = s.matte[size_t(t)];
+    const std::vector<float> got = alphaOf(li->render(t));
+    long outside = 0, inside = 0, keptLeft = 0, repairedRight = 0;
+    for (size_t i = 0; i < got.size(); ++i) {
+      if (region[i] == 0.0f) {
+        outside += got[i] != in[i];
+        keptLeft += full[i] != in[i];  // what Jump Repair would have changed there
+      } else {
+        inside += got[i] != full[i];
+        repairedRight += got[i] != in[i];
+      }
+    }
+    std::printf("limit: outside %ld px differ from the input (%ld would change without it), inside %ld px differ from "
+                "the core (%ld repaired); footer '%s'\n",
+                outside, keptLeft, inside, repairedRight, li->persistent.c_str());
+    CHECK(outside == 0 && inside == 0 && keptLeft > 0 && repairedRight > 0 && li->persistent.empty());
+    li->setFeed("Limit", Feed{[&](int, int, int, std::vector<float>& o) { o = ones; }, 1});
+    CHECK(alphaOf(li->render(t)) == full);
+    li->setFeed("Limit", Feed{});
+    CHECK(alphaOf(li->render(t)) == full);
+  }
   // No recursion from user edits; no host violations.
   CHECK(inst->maxEchoDepth <= 1 && host.errors.empty());
   for (const std::string& e : host.errors) std::printf("host error: %s\n", e.c_str());

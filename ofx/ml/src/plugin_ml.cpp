@@ -58,6 +58,7 @@ namespace {
 using namespace mr;
 
 constexpr const char* kPluginId = "com.janklier.matterefineml";
+constexpr const char* kLimitClip = "Limit";  // optional mask (F1, docs/region_limit.md); stored in setups: never rename
 constexpr const char* kPluginLabel = "Matte Refine ML";
 
 constexpr const char* kPView = "view";
@@ -163,14 +164,15 @@ double msSince(std::chrono::steady_clock::time_point t) {
 }
 
 // The input matte, top-down (OFX rows are bottom-up), clamped to 0-1 (as Matte Refine).
-void extractMatte(const OFX::Image& src, std::vector<float>& matte) {
+// rgbIsMatte: a 3-channel image gives its red (the Limit mask); else 1.0 (no alpha).
+void extractMatte(const OFX::Image& src, std::vector<float>& matte, bool rgbIsMatte = false) {
   const OfxRectI sb = src.getBounds();
   const int w = sb.x2 - sb.x1, h = sb.y2 - sb.y1, sc = componentCount(src.getPixelComponents());
   matte.resize(size_t(w) * h);
   for (int y = sb.y1; y < sb.y2; ++y) {
     const auto* p = static_cast<const float*>(src.getPixelAddress(sb.x1, y));
     float* m = &matte[size_t(sb.y2 - 1 - y) * w];
-    for (int x = 0; x < w; ++x, p += sc) m[x] = clamp01(sc == 1 ? p[0] : sc == 4 ? p[3] : 1.0f);
+    for (int x = 0; x < w; ++x, p += sc) m[x] = clamp01(sc == 1 ? p[0] : sc == 4 ? p[3] : rgbIsMatte ? p[0] : 1.0f);
   }
 }
 
@@ -251,6 +253,7 @@ class MatteRefineMLEffect : public OFX::ImageEffect {
  public:
   explicit MatteRefineMLEffect(OfxImageEffectHandle handle) : ImageEffect(handle) {
     src_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
+    limit_ = fetchClip(kLimitClip);
     dst_ = fetchClip(kOfxImageEffectOutputClipName);
     view_ = fetchChoiceParam(kPView);
     pictureColour_ = fetchChoiceParam(kPPictureColour);
@@ -401,6 +404,43 @@ class MatteRefineMLEffect : public OFX::ImageEffect {
         warning = b;
       }
     }
+    // Limit (F1, docs/region_limit.md): connected, every step acts only inside it; unusable, nothing
+    // changes. Not connected: the code paths of before.
+    std::string limitLog = "-";
+    limitW_.clear();
+    if (src && limit_->isConnected()) {
+      std::string problem;
+      std::unique_ptr<OFX::Image> li;
+      try {
+        li.reset(limit_->fetchImage(args.time));
+      } catch (const std::exception& e) {
+        problem = std::string("fetch failed: ") + e.what();
+      }
+      if (problem.empty() && !li) problem = "no image from the host";
+      if (problem.empty() && li->getPixelDepth() != OFX::eBitDepthFloat) problem = "not 32-bit float";
+      if (problem.empty()) {
+        const OfxRectI lb = li->getBounds();
+        if (lb.x1 != sb.x1 || lb.y1 != sb.y1 || lb.x2 != sb.x2 || lb.y2 != sb.y2) {
+          char b[120];
+          std::snprintf(b, sizeof b, "size %dx%d, the picture %dx%d", lb.x2 - lb.x1, lb.y2 - lb.y1, w, h);
+          problem = b;
+        }
+      }
+      if (problem.empty()) {
+        extractMatte(*li, limitW_, true);
+        long long inside = 0;
+        for (float v : limitW_) inside += v > 0.0f;
+        char b[96];
+        std::snprintf(b, sizeof b, "%d ch, %.2f%% of the frame", componentCount(li->getPixelComponents()),
+                      100.0 * inside / std::max<size_t>(limitW_.size(), 1));
+        limitLog = b;
+        if (inside == 0 && warning.empty()) warning = "The Limit input is empty: nothing is changed.";
+      } else {
+        limitW_.assign(matte_.size(), 0.0f);  // a Limit that cannot be read: change nothing
+        limitLog = "UNUSABLE (" + problem + ")";
+        if (warning.empty()) warning = "The Limit input cannot be used (" + problem + "): nothing is changed.";
+      }
+    }
     const double readMs = msSince(t0);
 
     bool enable = true, onlyGrey = false, sfEnable = false, tmEnable = false, jrEnable = false;
@@ -430,6 +470,7 @@ class MatteRefineMLEffect : public OFX::ImageEffect {
     cp.sf.segmentation = sfModel;
     cp.renderScale = args.renderScale.x;  // decision 6: Temporal's and Smart Fill's pixel params
     cp.edgeRefine = enable;
+    cp.region = limitW_.empty() ? nullptr : limitW_.data();
     ml::RefineParams& p = cp.er;
     p.bandPx = band_->getValueAtTime(args.time) * args.renderScale.x;  // decision 6
     p.outerPx = outer_->getValueAtTime(args.time) * args.renderScale.x;
@@ -672,14 +713,15 @@ class MatteRefineMLEffect : public OFX::ImageEffect {
          "| tiles %d/%d (T %d) band %.2f%% changed %lld | trimap %.1f prep %.1f run %.1f post %.1f blend %.1f "
          "core %.1f ms | runner pid %d: round trip %.1f model %.1f queue %.1f copy %.1f connect %.1f ms, "
          "reconnects %d starts %d replaced %d | read %.1f write %.1f render %.1f ms | colour %s, %s | picture %s "
-         "| aborted=%s%s%s",
+         "| limit %s | aborted=%s%s%s",
          args.time, w, h, args.renderScale.x, kViewNames[std::min(std::max(view, 0), kViewLast)], int(cp.edgeRefine),
          kModelNames[model], p.bandPx, p.outerPx, p.mix, int(onlyGrey), cs.ep.empty() ? "-" : cs.ep.c_str(),
          cs.sessionCreated ? ("new " + std::to_string(int(cs.loadMs)) + " ms").c_str() : ran ? "reused" : "-",
          st.tilesRun, st.tiles, st.tileSize, 100.0 * st.bandFraction, st.pixelsChanged, st.trimapMs, st.prepMs,
          st.runMs, st.postMs, st.blendMs, st.totalMs, client_ ? client_->runnerPid() : -1, cs.roundTripMs, cs.runMs,
          cs.queueMs, cs.copyMs, cs.connectMs, cs.reconnects, cs.runnerStarts, cs.replaced, readMs, writeMs,
-         msSince(t0), kColourNames[colourMode()], lastRequest().c_str(), picture.c_str(), st.aborted ? "yes" : "no",
+         msSince(t0), kColourNames[colourMode()], lastRequest().c_str(), picture.c_str(), limitLog.c_str(),
+         st.aborted ? "yes" : "no",
          warning.empty() ? "" : " | ", warning.c_str());
   }
 
@@ -994,7 +1036,7 @@ class MatteRefineMLEffect : public OFX::ImageEffect {
                    : "Could not write the support bundle: " + err);
   }
 
-  OFX::Clip *src_, *dst_;
+  OFX::Clip *src_, *limit_, *dst_;
   OFX::ChoiceParam *view_, *pictureColour_, *model_, *sfModel_, *tmFrames_;
   OFX::BooleanParam *enable_, *onlyGrey_, *debugLog_, *sfEnable_, *tmEnable_, *jrEnable_, *jrGuards_;
   OFX::DoubleParam *band_, *outer_, *mix_, *sfThreshold_, *sfMaxHole_, *tmStrength_, *tmBand_, *jrThreshold_, *jrMinSize_,
@@ -1007,6 +1049,7 @@ class MatteRefineMLEffect : public OFX::ImageEffect {
   std::string lastOutputCs_;  // the last GetOutputColourspace answer (logged when it changes)
   bool outputLogged_ = false;
   std::vector<float> matte_, rgb_, mid_, result_, trimap_;  // reused across renders; mid_ = after Smart Fill
+  std::vector<float> limitW_;  // the Limit's weight this render (empty: not connected)
   std::vector<float> tmOut_;  // after Temporal (Smart Fill's input)
   std::vector<float> jrOut_;  // after Jump Repair (Temporal's input)
   std::vector<uint8_t> jrMarks_;  // view Jumps
@@ -1111,6 +1154,16 @@ class MatteRefineMLFactory : public OFX::PluginFactoryHelper<MatteRefineMLFactor
     src->addSupportedComponent(OFX::ePixelComponentRGB);
     src->setSupportsTiles(false);  // decision 35: as LTX Alpha Gen's Source (mandatory)
     src->setTemporalClipAccess(true);  // Temporal (B4) fetches t +- k
+    // Limit (F1, docs/region_limit.md): an optional mask, declared as Matte Merge's Focus Region (a mask
+    // arrives Alpha-only in Flame); unconnected, the node works as before. Only frame t is read.
+    OFX::ClipDescriptor* lim = desc.defineClip(kLimitClip);
+    lim->addSupportedComponent(OFX::ePixelComponentAlpha);
+    lim->addSupportedComponent(OFX::ePixelComponentRGBA);
+    lim->addSupportedComponent(OFX::ePixelComponentRGB);
+    lim->setIsMask(true);
+    lim->setOptional(true);
+    lim->setSupportsTiles(false);
+    lim->setLabels("Limit", "Limit", "Limit");
     OFX::ClipDescriptor* dst = desc.defineClip(kOfxImageEffectOutputClipName);
     dst->addSupportedComponent(OFX::ePixelComponentRGBA);
     dst->addSupportedComponent(OFX::ePixelComponentAlpha);

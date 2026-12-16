@@ -118,7 +118,7 @@ double blendWeight(double sd, double band, double outer) {
 }
 
 long long blendBack(const float* in, const float* ml, const float* sd, size_t n, double band,
-                    double mix, bool onlyGrey, float* out, double outer) {
+                    double mix, bool onlyGrey, float* out, double outer, const float* weight) {
   long long changed = 0;
   for (size_t i = 0; i < n; ++i) {
     const float v = in[i];
@@ -126,7 +126,12 @@ long long blendBack(const float* in, const float* ml, const float* sd, size_t n,
     const double b = blendWeight(sd[i], band, outer);
     if (b <= 0.0 || ml[i] < 0) continue;  // decision 17: beyond the band bit-identical
     if (onlyGrey && (v <= 0.02f || v >= 0.98f)) continue;
-    const double wt = b * mix;
+    double limit = 1.0;  // the Limit (edge_refine.h): 0 or NaN keeps the input
+    if (weight) {
+      if (!(weight[i] > 0.0f)) continue;
+      limit = weight[i] < 1.0f ? weight[i] : 1.0;
+    }
+    const double wt = b * mix * limit;
     out[i] = wt >= 1.0 ? ml[i] : float(v + wt * (ml[i] - v));
     changed += out[i] != v;
   }
@@ -154,7 +159,15 @@ void refineEdge(const float* matte, const float* rgb, float* out, int w, int h, 
   const int T = std::max(32, std::min(p.tile / 32 * 32, fit));
   st.tileSize = T;
   const int overlap = std::min(std::max(p.overlap, 0), T / 2);
-  const std::vector<Tile> tiles = selectTiles(tri, w, h, T, overlap);
+  std::vector<Tile> tiles;
+  if (p.weight) {  // the Limit: unknown pixels it excludes select no tile (the model still sees them)
+    std::vector<float> sel(tri);
+    for (size_t i = 0; i < n; ++i)
+      if (sel[i] == 0.5f && !(p.weight[i] > 0.0f)) sel[i] = 0.0f;
+    tiles = selectTiles(sel, w, h, T, overlap);
+  } else {
+    tiles = selectTiles(tri, w, h, T, overlap);
+  }
   st.tiles = int(tiles.size());
   st.trimapMs = msSince(t0);
 
@@ -182,7 +195,7 @@ void refineEdge(const float* matte, const float* rgb, float* out, int w, int h, 
   } else {
     for (size_t i = 0; i < n; ++i) acc[i] = wsum[i] > 0 ? acc[i] / wsum[i] : -1.0f;
     st.pixelsChanged = blendBack(matte, acc.data(), sd.data(), n, band, std::min(std::max(p.mix, 0.0), 1.0),
-                                 p.onlyGrey, out, outer);
+                                 p.onlyGrey, out, outer, p.weight);
   }
   st.blendMs = msSince(tb);
   st.totalMs = msSince(t0);

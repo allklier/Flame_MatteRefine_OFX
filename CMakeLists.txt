@@ -75,7 +75,7 @@ add_library(mr_ops STATIC ofx/src/ops/morphology.cpp ofx/src/ops/edge_field.cpp
   ofx/src/ops/fill_holes.cpp ofx/src/ops/solid_core.cpp ofx/src/ops/snap_to_image.cpp
   ofx/src/ops/foreground_colour.cpp ofx/src/ops/clean_background.cpp
   ofx/src/ops/contour_smooth.cpp ofx/src/ops/analyze_frame.cpp ofx/src/ops/shrink_grow.cpp ofx/src/ops/edge_width.cpp
-  ofx/src/ops/region_trimap.cpp)
+  ofx/src/ops/region_trimap.cpp ofx/src/ops/region_limit.cpp)
 target_include_directories(mr_ops PUBLIC ofx/src)
 target_compile_options(mr_ops PRIVATE -Wall -Wextra -fvisibility=hidden)
 target_link_libraries(mr_ops PUBLIC Threads::Threads)
@@ -183,6 +183,10 @@ add_executable(test_region_trimap ofx/tests/test_region_trimap.cpp)
 target_link_libraries(test_region_trimap PRIVATE mr_ops)
 add_test(NAME region_trimap COMMAND test_region_trimap)
 set_tests_properties(region_trimap PROPERTIES LABELS smoke)
+add_executable(test_region_limit ofx/tests/test_region_limit.cpp)
+target_link_libraries(test_region_limit PRIVATE mr_ops mr_synth_lib)
+add_test(NAME region_limit COMMAND test_region_limit)
+set_tests_properties(region_limit PROPERTIES LABELS smoke)
 
 add_executable(test_load_bundle ofx/tests/test_load_bundle.cpp)
 target_include_directories(test_load_bundle PRIVATE ${OFX_DIR}/include)

@@ -32,6 +32,11 @@ struct RefineParams {
   bool onlyGrey = false;  // pixels of the input at <= 0.02 or >= 0.98 keep their value
   int tile = 512;         // a multiple of 32 (ViTMatte); a smaller frame gets a smaller tile
   int overlap = 32;
+  // Limit (F1, docs/region_limit.md; optional, w*h, clamped to 0-1, NaN = 0): the blend weight is
+  // multiplied by it, and a tile whose unknown pixels all have weight 0 is not run (stats tiles drop).
+  // Where it is 0 the output is the input bit for bit; where it is 1, the result without a weight bit
+  // for bit (every tile covering such a pixel still runs). nullptr = no limit.
+  const float* weight = nullptr;
 };
 
 struct RefineStats {
@@ -78,8 +83,9 @@ void accumulateTile(const float* alpha, const Tile& t, int tile, int overlap, in
                     float* acc, float* wsum);
 // out = the blend of in and the model's result ml (< 0 = no model value) by sd (see the top).
 // out may be in. Returns the number of pixels that changed.
+// weight (optional, n values; RefineParams::weight) multiplies the blend weight.
 long long blendBack(const float* in, const float* ml, const float* sd, size_t n, double band,
-                    double mix, bool onlyGrey, float* out, double outer = 0.0);
+                    double mix, bool onlyGrey, float* out, double outer = 0.0, const float* weight = nullptr);
 // The blend weight (before Mix) at signed distance sd (see the top); 0 outside the unknown band.
 double blendWeight(double sd, double band, double outer);
 // A picture value as the model sees it before the normalisation: clamped to 0-1 (NaN -> 0).

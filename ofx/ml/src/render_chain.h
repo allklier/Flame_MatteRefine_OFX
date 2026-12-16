@@ -141,9 +141,10 @@ void collectNeighbours(double t, int K, const FrameRange& r, int w, int h, const
 // (optional): the View "Jumps" marks.
 void runJumpRepair(const float* matte, int w, int h, const JumpParams& p, const Neighbours& nb, float* out,
                    JumpStats* stats, std::vector<uint8_t>* marks = nullptr);
+// weight (optional, w*h): the Limit, passed to stabilise() (temporal.h).
 void runTemporal(const float* matte, const float* rgb, int w, int h, const StabiliseParams& p, const Neighbours& nb,
                  float* out, StabiliseStats* stats, bool* aborted,
-                 const std::function<bool()>& abort = std::function<bool()>());
+                 const std::function<bool()>& abort = std::function<bool()>(), const float* weight = nullptr);
 
 struct ChainParams {
   bool jumpRepair = false;
@@ -155,7 +156,11 @@ struct ChainParams {
   SmartFillUi sf;
   double renderScale = 1.0;  // Temporal's and Smart Fill's pixel params (Edge Refine's band: er.bandPx, scaled by the caller)
   bool edgeRefine = false;
-  RefineParams er;
+  RefineParams er;  // its weight is set from region by runChain
+  // Limit (F1, docs/region_limit.md; optional, w*h, 0-1): every step acts only inside it (out = in + w
+  // (step - in) per step; Temporal and Edge Refine take it as their own weight, Edge Refine skips the
+  // tiles outside). Where it is 0 the chain's output is its input bit for bit. nullptr = no limit.
+  const float* region = nullptr;
 };
 
 struct ChainResult {

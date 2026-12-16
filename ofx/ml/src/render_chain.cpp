@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "ops/region_limit.h"
 #include "runner_client.h"
 
 namespace mr {
@@ -142,7 +143,8 @@ void collectNeighbours(double t, int K, const FrameRange& r, int w, int h, const
 }
 
 void runTemporal(const float* matte, const float* rgb, int w, int h, const StabiliseParams& p, const Neighbours& nb,
-                 float* out, StabiliseStats* stats, bool* aborted, const std::function<bool()>& abort) {
+                 float* out, StabiliseStats* stats, bool* aborted, const std::function<bool()>& abort,
+                 const float* weight) {
   const size_t n = size_t(std::max(w, 0)) * size_t(std::max(h, 0));
   *aborted = false;
   if (stats) *stats = StabiliseStats();
@@ -169,7 +171,7 @@ void runTemporal(const float* matte, const float* rgb, int w, int h, const Stabi
   frames.push_back({rgb, matte});
   for (size_t i = 0; i < nb.frames.size(); ++i)
     if (used(i) && nb.offsets[i] > 0) frames.push_back({nb.frames[i].rgb.data(), nb.frames[i].matte.data()});
-  stabilise(frames.data(), int(frames.size()), centre, w, h, p, out, stats);
+  stabilise(frames.data(), int(frames.size()), centre, w, h, p, out, stats, weight);
   if (abort && abort()) {
     *aborted = true;
     if (out != matte && n) std::copy(matte, matte + n, out);
@@ -230,6 +232,7 @@ void runChain(const float* matte, const float* rgb, int w, int h, const ChainPar
       try {
         runJumpRepair(matte, w, h, jumpParams(p.jr), p.neighbours ? *p.neighbours : none, jr.data(), &r->jr,
                       jumpMarks);
+        if (p.region) limitToRegion(matte, jr.data(), p.region, n);
         centre = jr.data();
       } catch (const std::exception& e) {
         r->jFailed = true;  // the step passes the matte through
@@ -246,7 +249,7 @@ void runChain(const float* matte, const float* rgb, int w, int h, const ChainPar
     tm.resize(n);
     try {
       runTemporal(centre, rgb, w, h, temporalParams(p.tm, p.renderScale), p.neighbours ? *p.neighbours : none,
-                  tm.data(), &r->tm, &r->tAborted, abort);
+                  tm.data(), &r->tm, &r->tAborted, abort, p.region);
       in = tm.data();
     } catch (const std::exception& e) {
       r->tFailed = true;  // the step passes the matte through
@@ -259,6 +262,7 @@ void runChain(const float* matte, const float* rgb, int w, int h, const ChainPar
     r->sfRan = true;
     try {
       smartFill(in, rgb, w, h, smartFillParams(p.sf, p.renderScale), seg, mid->data(), &r->sf, abort);
+      if (p.region) limitToRegion(in, mid->data(), p.region, n);
     } catch (const std::exception& e) {
       mid->assign(in, in + n);  // the core leaves out undefined after a throw
       r->sfFailed = true;
@@ -270,7 +274,9 @@ void runChain(const float* matte, const float* rgb, int w, int h, const ChainPar
   if (p.edgeRefine) {
     r->erRan = true;
     try {
-      refineEdge(mid->data(), rgb, out->data(), w, h, p.er, tiles, &r->er, abort, trimapOut);
+      RefineParams er = p.er;
+      er.weight = p.region;
+      refineEdge(mid->data(), rgb, out->data(), w, h, er, tiles, &r->er, abort, trimapOut);
     } catch (const std::exception& e) {
       out->assign(mid->begin(), mid->end());
       r->erFailed = true;
