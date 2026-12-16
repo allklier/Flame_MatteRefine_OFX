@@ -56,6 +56,12 @@ Wire it like Matte Refine ML and LTX Alpha Gen:
   other operations it simply passes through (View Picture).
 - **Matte: the node's second socket, the source alpha.** The matte arrives as the alpha of the
   front clip. If you only have a matte, connect it to the front and the second socket.
+- **Limit: optional, a mask socket.** Connect a soft roto (or any matte) here to limit the node to
+  that area: every operation still runs, but its change is kept only where the Limit is white, faded
+  where it is grey, and dropped where it is black. Outside the Limit the matte (and, with Edge Colour
+  Unmix, the picture) is exactly the input. With nothing connected the node works as before. Use it
+  when an operation helps one part of the shot (tree crowns, hair) and harms another (straight
+  architecture, thin hold-outs). The Limit must have the picture's size. Show Changes shows where it acted.
 - The output frame has the picture's size.
 
 What the footer tells you:
@@ -67,6 +73,8 @@ What the footer tells you:
 | *No picture.* | Nothing arrived on the front input. |
 | *Edge Colour Unmix needs a scene-linear picture; the front input is ...* | Edge Colour Unmix is on and the picture is log or video: convert it to linear first. |
 | *Only 32-bit float images are supported.* | Set the input to 32-bit float. |
+| *The Limit input is empty: nothing is changed.* | A Limit is connected but black everywhere. |
+| *The Limit input cannot be used (...): nothing is changed.* | The Limit has another size than the picture, or is not 32-bit float. The node passes the matte through rather than act everywhere. |
 
 Order of the operations: **Clean & Crush → Fill Holes → Solid Core → Contour Smooth → Shrink /
 Grow → Edge Width → Snap to Image → Edge Colour Unmix.**
@@ -83,10 +91,15 @@ Wire it like LTX Alpha Gen:
 - **Front (the picture): required.** The models look at the picture.
 - **Matte: the node's second socket, the source alpha.** The matte arrives as the alpha of the
   front clip.
+- **Limit: optional, a mask socket**, as on Matte Refine: every step (Jump Repair, Temporal, Smart Fill,
+  Edge Refine) acts only inside it, faded on its grey; outside it the matte is the input exactly. Edge
+  Refine also skips the model tiles that lie wholly outside, so a small Limit renders faster. Only the
+  current frame of the Limit is read.
 
 | Footer message | Meaning |
 |---|---|
 | *No picture.* | Nothing on the front. |
+| *The Limit input is empty: nothing is changed.* / *The Limit input cannot be used (...): nothing is changed.* | As on Matte Refine. |
 | *The picture has no alpha, so there is no matte: connect the matte to the node's second socket (source alpha).* | The matte is missing. |
 | *The input matte is constant ...: no matte on the source alpha. ...* | The matte is the same everywhere; usually nothing is connected. |
 | *Matte Refine ML is not set up (licences not accepted / model files missing / CUDA libraries missing): run setup.sh as your normal user ...* | The one-time setup has not been run, or something it installed is missing. **The whole node passes the matte through** (Temporal too) until it is fixed. See the README, Install. |

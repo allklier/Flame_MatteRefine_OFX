@@ -344,7 +344,8 @@ class MatteRefineEffect : public OFX::ImageEffect {
       }
     }
     // Limit (F1, docs/region_limit.md): connected, every op acts only inside it (its weight blends each
-    // op's result with that op's input); unusable, nothing changes. Not connected: the code paths of before.
+    // op's result with that op's input); unusable, nothing changes. Not connected: the code paths of before
+    // (every op in place).
     std::vector<float> limitW;
     std::string limitLog;
     if (mi && limit_->isConnected()) {
@@ -381,12 +382,13 @@ class MatteRefineEffect : public OFX::ImageEffect {
       }
     }
     const float* region = limitW.empty() ? nullptr : limitW.data();
-    std::vector<float> before;  // each op's input while a Limit is connected
-    auto opStart = [&](const std::vector<float>& v) {
-      if (region) before = v;
-    };
-    auto opEnd = [&](std::vector<float>& v, int channels) {
-      if (region) limitToRegion(before.data(), v.data(), region, v.size() / size_t(channels), channels);
+    // With a Limit each op writes to opOut (its input stays in result), the blend goes into opOut, then
+    // the two swap: one pass per op, no copy.
+    std::vector<float> opOut(region ? matte.size() : 0);
+    auto opEnd = [&](std::vector<float>& v) {
+      if (!region) return;
+      limitToRegion(v.data(), opOut.data(), region, v.size());
+      v.swap(opOut);
     };
     const auto t1 = std::chrono::steady_clock::now();
 
@@ -412,9 +414,8 @@ class MatteRefineEffect : public OFX::ImageEffect {
       p.fringePx *= scale;
       CleanBackgroundStats st;
       const auto c0 = std::chrono::steady_clock::now();
-      opStart(result);
-      cleanBackground(result.data(), result.data(), w, h, p, &st);
-      opEnd(result, 1);
+      cleanBackground(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
+      opEnd(result);
       char b[200];
       std::snprintf(b, sizeof b, " clean [island=%.3g%% below=%.3g crush=%.3g/%.3g] %.1f ms (%d islands, %lld px removed, %lld crushed)",
                     p.maxIslandPercent, p.backgroundBelow, p.crushPx, p.featherPx, since(c0),
@@ -435,9 +436,8 @@ class MatteRefineEffect : public OFX::ImageEffect {
       p.closedBottom = fhClosedBottom_->getValueAtTime(args.time);
       FillHolesStats st;
       const auto f0 = std::chrono::steady_clock::now();
-      opStart(result);
-      fillHoles(result.data(), result.data(), w, h, p, &st);
-      opEnd(result, 1);
+      fillHoles(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
+      opEnd(result);
       char b[400];
       std::snprintf(b, sizeof b,
                     " fillHoles [thr=%.3g max=%.3g%% bridge=%.3g rim=%.3g closed=%s%s%s%s] %.1f ms "
@@ -460,9 +460,8 @@ class MatteRefineEffect : public OFX::ImageEffect {
       p.featherPx = scFeather_->getValueAtTime(args.time) * args.renderScale.x;
       SolidCoreStats st;
       const auto c0 = std::chrono::steady_clock::now();
-      opStart(result);
-      solidCore(result.data(), result.data(), w, h, p, &st);
-      opEnd(result, 1);
+      solidCore(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
+      opEnd(result);
       char b[160];
       std::snprintf(b, sizeof b,
                     " solidCore [depth=%.3g feather=%.3g edge=%.3g] %.1f ms (%lld px changed)",
@@ -479,9 +478,8 @@ class MatteRefineEffect : public OFX::ImageEffect {
       p.edgeAt = float(val(csEdgeAt_));
       ContourSmoothStats st;
       const auto c0 = std::chrono::steady_clock::now();
-      opStart(result);
-      contourSmooth(result.data(), result.data(), w, h, p, &st);
-      opEnd(result, 1);
+      contourSmooth(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
+      opEnd(result);
       char b[200];
       std::snprintf(b, sizeof b, " smooth [%.3g px, max %.3g, corner %.3g, edge %.3g] %.1f ms (%lld px changed%s)",
                     p.smoothPx, p.maxShiftPx, p.cornerDeg, p.edgeAt, since(c0), st.pixelsChanged,
@@ -495,9 +493,8 @@ class MatteRefineEffect : public OFX::ImageEffect {
       growPx = std::max(0.0, val(sgAmount_));
       ShrinkGrowStats st;
       const auto c0 = std::chrono::steady_clock::now();
-      opStart(result);
-      shrinkGrow(result.data(), result.data(), w, h, p, &st);
-      opEnd(result, 1);
+      shrinkGrow(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
+      opEnd(result);
       char b[160];
       std::snprintf(b, sizeof b, " shrinkGrow [%.3g px] %.1f ms (%d passes, %lld px changed)",
                     p.amountPx, since(c0), st.passes, st.pixelsChanged);
@@ -509,9 +506,8 @@ class MatteRefineEffect : public OFX::ImageEffect {
       p.amount = val(ewMix_);
       EdgeWidthStats st;
       const auto c0 = std::chrono::steady_clock::now();
-      opStart(result);
-      edgeWidth(result.data(), result.data(), w, h, p, &st);
-      opEnd(result, 1);
+      edgeWidth(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
+      opEnd(result);
       char b[160];
       std::snprintf(b, sizeof b, " edgeWidth [%.3g px, mix %.3g] %.1f ms (%lld px changed)",
                     p.widthPx, p.amount, since(c0), st.pixelsChanged);

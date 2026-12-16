@@ -10,9 +10,9 @@
 
 namespace mr {
 
-// before: n * channels values (the operation's input), out: the same (its output, blended in place);
-// weight: n values, one per pixel (all channels of a pixel share it). Returns the number of values
-// that differ from before afterwards.
+// before: n * channels values (the operation's input), out: the same (its output, blended in place; a
+// separate buffer); weight: n values, one per pixel (all channels of a pixel share it). Threaded. Returns
+// the number of values that differ from before afterwards.
 long long limitToRegion(const float* before, float* out, const float* weight, size_t n, int channels = 1);
 
 }  // namespace mr
