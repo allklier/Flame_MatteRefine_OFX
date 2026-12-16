@@ -1,7 +1,7 @@
 # Plate Tools (docs/plate_merge.md, root decision 43): only with -DMR_BUILD_PLATE=ON (needs MR_BUILD_MERGE
 # for its distance transform and the systest host). Classical, no model: the core (pure C++14, no OFX),
 # its synthetic-scene tests, then the plugin bundle PlateTools.ofx.bundle (first effect: Plate Merge).
-add_library(mr_plate_core STATIC src/plate_merge.cpp)
+add_library(mr_plate_core STATIC src/plate_merge.cpp src/deveil.cpp)
 target_include_directories(mr_plate_core PUBLIC src)
 target_link_libraries(mr_plate_core PUBLIC mr_merge_core mr_ops)
 target_compile_options(mr_plate_core PRIVATE -Wall -Wextra -fvisibility=hidden)
@@ -11,6 +11,13 @@ target_link_libraries(test_plate_merge PRIVATE mr_plate_core)
 add_test(NAME plate_core COMMAND test_plate_merge smoke)
 set_tests_properties(plate_core PROPERTIES LABELS smoke)
 add_test(NAME plate_scenes COMMAND test_plate_merge scenes)
+# De-veil (docs/deveil.md): known answers, identity, outside-region hash, clamp policy (smoke); synthetic veil
+# scenes and the UHD timing (scenes).
+add_executable(test_deveil tests/test_deveil.cpp)
+target_link_libraries(test_deveil PRIVATE mr_plate_core)
+add_test(NAME deveil_core COMMAND test_deveil smoke)
+set_tests_properties(deveil_core PROPERTIES LABELS smoke)
+add_test(NAME deveil_scenes COMMAND test_deveil scenes)
 
 # The plugin (as Matte Merge: C++14, only the two OFX entry points, libstdc++ dynamic): bundle
 # PlateTools.ofx.bundle, its own version; one effect per factory (Plate Merge first, root decision 43).
