@@ -75,7 +75,7 @@ add_library(mr_ops STATIC ofx/src/ops/morphology.cpp ofx/src/ops/edge_field.cpp
   ofx/src/ops/fill_holes.cpp ofx/src/ops/solid_core.cpp ofx/src/ops/snap_to_image.cpp
   ofx/src/ops/foreground_colour.cpp ofx/src/ops/clean_background.cpp
   ofx/src/ops/contour_smooth.cpp ofx/src/ops/analyze_frame.cpp ofx/src/ops/shrink_grow.cpp ofx/src/ops/edge_width.cpp
-  ofx/src/ops/region_trimap.cpp ofx/src/ops/region_limit.cpp)
+  ofx/src/ops/region_trimap.cpp ofx/src/ops/region_limit.cpp ofx/src/ops/picture_softness.cpp)
 target_include_directories(mr_ops PUBLIC ofx/src)
 target_compile_options(mr_ops PRIVATE -Wall -Wextra -fvisibility=hidden)
 target_link_libraries(mr_ops PUBLIC Threads::Threads)
@@ -130,6 +130,9 @@ add_library(mr_synth_lib STATIC ofx/tools/synth.cpp)
 target_include_directories(mr_synth_lib PUBLIC ofx/tools)
 add_executable(mr_synth ofx/tools/mr_synth.cpp)
 target_link_libraries(mr_synth PRIVATE mr_synth_lib)
+# Match Picture Softness (F4), measurement only: picture + matte (.npy) -> per-segment widths (docs/defocus_match.md).
+add_executable(mr_softness ofx/tools/mr_softness.cpp)
+target_link_libraries(mr_softness PRIVATE mr_ops mr_synth_lib)
 # USERGUIDE.md's pictures (docs/images/README.txt): not in the default build; needs zlib. With
 # MR_BUILD_ML also the ML images (the ML cores and ONNX Runtime; the targets come from ofx/ml).
 find_package(ZLIB)
@@ -187,6 +190,10 @@ add_executable(test_region_limit ofx/tests/test_region_limit.cpp)
 target_link_libraries(test_region_limit PRIVATE mr_ops mr_synth_lib)
 add_test(NAME region_limit COMMAND test_region_limit)
 set_tests_properties(region_limit PROPERTIES LABELS smoke)
+add_executable(test_picture_softness ofx/tests/test_picture_softness.cpp)
+target_link_libraries(test_picture_softness PRIVATE mr_ops mr_synth_lib)
+add_test(NAME picture_softness COMMAND test_picture_softness)
+set_tests_properties(picture_softness PROPERTIES LABELS smoke)
 
 add_executable(test_load_bundle ofx/tests/test_load_bundle.cpp)
 target_include_directories(test_load_bundle PRIVATE ${OFX_DIR}/include)

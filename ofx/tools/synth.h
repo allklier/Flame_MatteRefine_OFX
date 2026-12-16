@@ -16,7 +16,7 @@ struct Scene {
   std::vector<float> truth;  // w*h: the clean matte the defects were added to
   std::vector<float> rgb;    // w*h*3: the picture, truth-alpha composite of fg over a background
   std::vector<float> fg;     // w*h*3: the true foreground colour (for Foreground Colour)
-  std::vector<uint8_t> label;  // "gaps" only (GapLabel per pixel, w*h); empty for the others
+  std::vector<uint8_t> label;  // "gaps" (GapLabel) and "defocus" (DefocusZone) per pixel, w*h; empty for the others
 };
 
 // Scene names, in demo order: holes, specks, chatter, mixed_edge, eroded, coarse, fgcolor, all.
@@ -121,6 +121,17 @@ struct JumpSequence {
   std::vector<std::vector<uint8_t>> legit;       // per frame, w*h
 };
 JumpSequence makeJumpSequence(int w, int h, double jitterPx = 0.0, unsigned seed = 1, double rimPx = 0.0);
+
+// F4 Match Picture Softness (docs/defocus_match.md), scene "defocus" (make(): sigma 1 -> 4.5 px at 1080,
+// scaled with h): a focus pull. A large ellipse (semi-axes 0.38 w, 0.36 h, centred), d = its signed
+// distance (first order, > 0 inside); the defocus sigma(x) runs linearly from sigmaLeft (x = 0) to
+// sigmaRight (x = w - 1), px. truth = Phi(d / sigma) (the alpha of a defocused edge), matte = clamp(0.5
+// + d) (a crisp 1 px edge, what a key gives), fg = flat (0.65, 0.45, 0.30), rgb = truth fg + (1 - truth)
+// bg (linear). bg by the angle about the centre (y down): within 30 deg of straight down a haze (bg = 0.95
+// fg: contrast 0.05), within 30 deg of straight up a texture (dark + 0.25 x a 2 px checker), else a flat
+// dark blue. label: DefocusZone. sigma (optional): sigma(x) per pixel.
+enum DefocusZone : uint8_t { kZoneClean = 0, kZoneHaze = 1, kZoneTexture = 2 };
+Scene makeDefocus(int w, int h, double sigmaLeft, double sigmaRight, std::vector<float>* sigma = nullptr);
 
 // Uncompressed scanline OpenEXR, 32-bit float channels: 1 channel = "Y", 3 = "R G B",
 // 4 = "R G B A"; data w*h*channels, interleaved, row 0 = top. Returns false on an I/O error.

@@ -20,9 +20,10 @@ constexpr double kBandPx = 10.0;
 // What an inside contour pixel knows about its edge: how much it may be retimed (0-1; < 0: no
 // usable measure), how far the transition reaches inside and outside (px), and the inside's
 // share of the level span ((hi - 0.5) / (hi - lo); 0.5 for an edge from 0 to 1), and the levels.
-// One per contour pixel; footMeanAt reads 7 floats.
+// With a targetWidth: tw = the target (0 without one), tc = 1 with one, 0 without. One per contour
+// pixel; footMeanAt reads 7 floats (9 with a targetWidth).
 struct EdgeInfo {
-  float wt, eIn, eOut, fIn, hi, lo, room;
+  float wt, eIn, eOut, fIn, hi, lo, room, tw, tc;
 };
 
 }  // namespace
@@ -38,7 +39,7 @@ struct EdgeInfo {
 // that the input as it was (its level where the old transition was wider). So the levels and
 // the contour stay, and nothing beyond the transition changes.
 void edgeWidth(const float* in, float* out, int w, int h, const EdgeWidthParams& p,
-               EdgeWidthStats* stats) {
+               EdgeWidthStats* stats, const float* targetWidth) {
   EdgeWidthStats st;
   const size_t n = size_t(std::max(w, 0)) * std::max(h, 0);
   const double width = std::min(std::max(p.widthPx, 0.5), 2.0 * (kBandPx - 2.0));
@@ -99,10 +100,19 @@ void edgeWidth(const float* in, float* out, int w, int h, const EdgeWidthParams&
         // gap too thin to widen stays as it is. wt (full from half a pixel short of the ideal
         // reach: at a staircase corner the tilted normal measures ~0.5 px less) still keeps
         // narrowing off thin parts.
-        const double reach = half + 1.0;
+        // A per-pixel target (Match Picture Softness) replaces Width here.
+        double halfHere = half;
+        e.tw = e.tc = 0.0f;
+        if (targetWidth && targetWidth[i] > 0.0f) {
+          const double tw = std::min(std::max(double(targetWidth[i]), 0.5), 2.0 * (kBandPx - 2.0));
+          halfHere = tw / 2;
+          e.tw = float(tw);
+          e.tc = 1.0f;
+        }
+        const double reach = halfHere + 1.0;
         const double rIn = sampleBilinear(sd, w, h, x + reach * nx, y + reach * ny) - sd[i];
         const double rOut = sd[i] - sampleBilinear(sd, w, h, x - reach * nx, y - reach * ny);
-        e.wt = float(std::min(std::max(std::min(rIn, rOut) - half + 0.5, 0.0), 1.0));
+        e.wt = float(std::min(std::max(std::min(rIn, rOut) - halfHere + 0.5, 0.0), 1.0));
         e.room = float(std::max(std::min(rIn, rOut) + reach - 1.0, 0.0));
     }
   });
@@ -131,14 +141,16 @@ void edgeWidth(const float* in, float* out, int w, int h, const EdgeWidthParams&
           double nx, ny;
           if (std::fabs(s) > kBandPx - 1.0 || !edgeNormal(sd, w, h, x, y, nx, ny)) continue;
           // The edge's measures at this pixel's foot on the contour.
-          double m[7];
+          double m[9];
           const auto measure = [&](int qx, int qy) -> const float* {
             const int k = index.at(qx, qy);
             return k < 0 ? nullptr : &info[size_t(k)].wt;
           };
-          if (footMeanAt(7, w, h, x - s * nx, y - s * ny, m, measure) <= 0.0 || m[0] < 0.0) continue;
+          if (footMeanAt(targetWidth ? 9 : 7, w, h, x - s * nx, y - s * ny, m, measure) <= 0.0 || m[0] < 0.0) continue;
+          if (targetWidth && !(m[8] > 0.0)) continue;  // no target near here: the edge keeps its width
+          const double widthT = targetWidth ? m[7] / m[8] : width, tShare = targetWidth ? m[8] : 1.0;
           const double eOld = s >= 0 ? m[1] : m[2], as = std::fabs(s), share = s >= 0 ? m[3] : 1.0 - m[3];
-          double eNew = std::max(width * share, 0.05), wt = m[0];
+          double eNew = std::max(widthT * share, 0.05), wt = m[0];
           if (eNew > eOld) {  // widening: up to the room (less 0.1 px: a 2 px gap measured a hair
             // wider than it is), never narrower than it was
             eNew = std::max(std::min(eNew, (m[6] - 0.1) * share), eOld);
@@ -149,7 +161,7 @@ void edgeWidth(const float* in, float* out, int w, int h, const EdgeWidthParams&
           // would only add the measurement's noise (up to 0.04 on a near-vertical 2 px edge).
           // Full from 7 % off, so there is no seam where an edge's width crosses the line.
           const double off = eOld > 0.0 ? std::fabs(std::log(eOld / eNew)) : 1.0;
-          const double k = wt * std::min(std::max((off - 0.03) / 0.04, 0.0), 1.0);
+          const double k = tShare * wt * std::min(std::max((off - 0.03) / 0.04, 0.0), 1.0);
           const double g = as <= eNew ? s * eOld / eNew : std::copysign(std::max(as, eOld), s);
           if (g == s || k <= 0.0) continue;
           // A transition under ~1 px (a hard cut, a 1 px edge) has no shape worth keeping, and

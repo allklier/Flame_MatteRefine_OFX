@@ -4,7 +4,8 @@
 // equals running the ops directly on a synthetic matte; Snap to Image and Edge Colour Unmix use
 // Source's RGB; the footers (RGB-only Source, constant alpha, non-linear picture for Edge Colour
 // Unmix, decision 24); the output colourspace answers (23); Save Matte and Analyze Frame read Source; the
-// optional Limit mask (F1): unconnected = as before, every op bit-identical outside it, all-one = unconnected.
+// optional Limit mask (F1): unconnected = as before, every op bit-identical outside it, all-one = unconnected;
+// Edge Width's Match Picture (F4): off by default, on = measurePictureSoftness + edgeWidth on Source directly.
 // Usage: refine_systest <MatteRefine.ofx> <scratch HOME folder> (never the real HOME).
 #include <sys/stat.h>
 
@@ -22,7 +23,9 @@
 #include "ofxColour.h"
 #include "ofx_host.h"
 #include "ops/fill_holes.h"
+#include "ops/edge_width.h"
 #include "ops/foreground_colour.h"
+#include "ops/picture_softness.h"
 #include "ops/snap_to_image.h"
 #include "synth.h"
 
@@ -323,6 +326,32 @@ int main(int argc, char** argv) {
     for (int row = 0; row < H; ++row)
       for (int x = 0; x < W; ++x) dd += std::memcmp(rd.px(x, row), rp.px(x, row), 16) != 0;
     CHECK(dd == 0);
+  }
+
+  // 9. Match Picture (F4): the synthetic focus pull; Edge Width on with Match Picture = the two cores run
+  // directly on Source (picture as it arrives); off (default) = Edge Width px.
+  {
+    const synth::Scene fs = synth::make("defocus", W, H);
+    Feeds f;
+    f[kOfxImageEffectSimpleSourceClipName] = rgbaFeed(&fs.rgb, &fs.matte);
+    auto mp = host.createInstance(W, H, 1, f, ocioPath);
+    mp->setBool("fhEnable", false);
+    mp->setBool("ewEnable", true);
+    CHECK(mp->getInt("ewMatchPicture") == 0);
+    std::vector<float> plain(fs.matte.size()), matched(fs.matte.size()), target(fs.matte.size());
+    mr::edgeWidth(fs.matte.data(), plain.data(), W, H, mr::EdgeWidthParams());
+    mr::SoftnessStats ss;
+    mr::measurePictureSoftness(fs.matte.data(), fs.rgb.data(), W, H, mr::SoftnessParams(), target.data(), nullptr, &ss);
+    mr::edgeWidth(fs.matte.data(), matched.data(), W, H, mr::EdgeWidthParams(), nullptr, target.data());
+    Rendered r9 = mp->render(0);
+    const long dPlain = diffChannel(r9, plain, 3);
+    mp->setBool("ewMatchPicture", true);
+    r9 = mp->render(0);
+    const long dMatch = diffChannel(r9, matched, 3), vsPlain = diffChannel(r9, plain, 3);
+    std::printf("match picture: off = edgeWidth() (%ld px differ); on = the cores directly (%ld px differ; %lld/%lld "
+                "edge px with a target, median %.2f px), %ld px differ from Edge Width px\n",
+                dPlain, dMatch, ss.targets, ss.contour, ss.medianTarget, vsPlain);
+    CHECK(dPlain == 0 && dMatch == 0 && vsPlain > 0 && ss.targets > 0);
   }
 
   std::printf("echoes %d, max echo depth %d, host errors %zu\n", inst->echoes, inst->maxEchoDepth, host.errors.size());

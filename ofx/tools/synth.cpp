@@ -139,6 +139,7 @@ std::vector<std::string> sceneNames() {
 
 Scene make(const std::string& name, int w, int h, unsigned seed) {
   if (name == "gaps") return makeGaps(w, h, seed);
+  if (name == "defocus") return makeDefocus(w, h, 1.0 * h / 1080.0, 4.5 * h / 1080.0);
   if (name == "hair_flat" || name == "hair_busy") return makeHair(w, h, name == "hair_busy", seed);
   const Recipe rc = recipe(name);
   Scene sc;
@@ -1047,6 +1048,39 @@ LocksSequence makeLocksSequence(int w, int h, int frames, unsigned seed, const L
     s.strands.push_back(std::move(lines));
   }
   return s;
+}
+
+Scene makeDefocus(int w, int h, double sigmaLeft, double sigmaRight, std::vector<float>* sigma) {
+  Scene sc = emptyScene("defocus", "F4: a focus pull, crisp matte over a picture defocused 1 -> 4.5 px (left -> right); "
+                                   "label 0 clean, 1 haze (low contrast), 2 texture behind the edge",
+                        w, h);
+  const size_t n = size_t(w) * h;
+  sc.label.assign(n, kZoneClean);
+  if (sigma) sigma->assign(n, 0.0f);
+  const double cx = (w - 1) / 2.0, cy = (h - 1) / 2.0, a = 0.38 * w, b = 0.36 * h, pi = std::acos(-1.0);
+  const float fg[3] = {0.65f, 0.45f, 0.30f}, dark[3] = {0.08f, 0.12f, 0.18f};
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x) {
+      const size_t i = size_t(y) * w + x;
+      const double ux = (x - cx) / a, uy = (y - cy) / b, r = std::hypot(ux, uy);
+      const double gx = ux / a / std::max(r, 1e-9), gy = uy / b / std::max(r, 1e-9);
+      const double d = (1.0 - r) / std::max(std::hypot(gx, gy), 1e-12);
+      const double s = sigmaLeft + (sigmaRight - sigmaLeft) * x / std::max(w - 1, 1);
+      if (sigma) (*sigma)[i] = float(s);
+      const double alpha = 0.5 * std::erfc(-d / (s * std::sqrt(2.0)));
+      sc.truth[i] = float(alpha);
+      sc.matte[i] = float(std::min(1.0, std::max(0.0, 0.5 + d)));
+      const double ang = std::atan2(y - cy, x - cx) * 180.0 / pi;  // y down: +90 = straight down
+      const uint8_t zone = std::fabs(ang - 90.0) < 30.0 ? kZoneHaze : std::fabs(ang + 90.0) < 30.0 ? kZoneTexture : kZoneClean;
+      sc.label[i] = zone;
+      const float chk = ((x / 2 + y / 2) & 1) ? 0.25f : 0.0f;
+      for (int c = 0; c < 3; ++c) {
+        const float bg = zone == kZoneHaze ? 0.95f * fg[c] : zone == kZoneTexture ? dark[c] + chk : dark[c];
+        sc.fg[i * 3 + c] = fg[c];
+        sc.rgb[i * 3 + c] = float(alpha * fg[c] + (1.0 - alpha) * bg);
+      }
+    }
+  return sc;
 }
 
 }  // namespace synth

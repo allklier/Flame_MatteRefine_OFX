@@ -36,6 +36,7 @@
 #include "ops/edge_width.h"
 #include "ops/fill_holes.h"
 #include "ops/foreground_colour.h"
+#include "ops/picture_softness.h"
 #include "ops/region_limit.h"
 #include "ops/shrink_grow.h"
 #include "ops/snap_to_image.h"
@@ -91,6 +92,7 @@ constexpr const char* kPSgAmount = "sgAmount";
 constexpr const char* kPEwEnable = "ewEnable";
 constexpr const char* kPEwWidth = "ewWidth";
 constexpr const char* kPEwMix = "ewMix";
+constexpr const char* kPEwMatch = "ewMatchPicture";  // F4, docs/defocus_match.md
 constexpr const char* kPSnEnable = "snEnable";
 constexpr const char* kPSnRadius = "snRadius";
 constexpr const char* kPSnBand = "snBand";
@@ -220,6 +222,7 @@ class MatteRefineEffect : public OFX::ImageEffect {
     ewEnable_ = fetchBooleanParam(kPEwEnable);
     ewWidth_ = fetchDoubleParam(kPEwWidth);
     ewMix_ = fetchDoubleParam(kPEwMix);
+    ewMatch_ = fetchBooleanParam(kPEwMatch);
     snEnable_ = fetchBooleanParam(kPSnEnable);
     snRadius_ = fetchDoubleParam(kPSnRadius);
     snBand_ = fetchDoubleParam(kPSnBand);
@@ -500,21 +503,38 @@ class MatteRefineEffect : public OFX::ImageEffect {
                     p.amountPx, since(c0), st.passes, st.pixelsChanged);
       opLog += b;
     }
-    if (on(ewEnable_)) {
+    const bool ewOn = on(ewEnable_), ewMatch = ewOn && on(ewMatch_);
+    const bool snOn = on(snEnable_), fgOn = on(fgEnable_);  // on() is false without Source
+    const std::vector<float> rgb = snOn || fgOn || ewMatch ? extractRgb(*src) : std::vector<float>();
+    if (ewOn) {
       EdgeWidthParams p;
       p.widthPx = val(ewWidth_) * scale;
       p.amount = val(ewMix_);
       EdgeWidthStats st;
       const auto c0 = std::chrono::steady_clock::now();
-      edgeWidth(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
+      // Match Picture (F4, docs/defocus_match.md): the target width per edge from the picture's own edge
+      // softness, in pixels of this render (so proxies match, decision 6); where the picture cannot be
+      // measured the matte keeps its width. Analysis only: the picture as it arrives (decision 24).
+      std::vector<float> target;
+      SoftnessStats ss;
+      if (ewMatch) {
+        target.resize(result.size());
+        measurePictureSoftness(result.data(), rgb.data(), w, h, SoftnessParams(), target.data(), nullptr, &ss);
+      }
+      edgeWidth(result.data(), region ? opOut.data() : result.data(), w, h, p, &st,
+                ewMatch ? target.data() : nullptr);
       opEnd(result);
-      char b[160];
-      std::snprintf(b, sizeof b, " edgeWidth [%.3g px, mix %.3g] %.1f ms (%lld px changed)",
-                    p.widthPx, p.amount, since(c0), st.pixelsChanged);
+      char b[240];
+      if (ewMatch)
+        std::snprintf(b, sizeof b,
+                      " edgeWidth [match picture: %lld/%lld edge px with a target, median %.3g px; mix %.3g] %.1f ms "
+                      "(%lld px changed)",
+                      ss.targets, ss.contour, ss.medianTarget, p.amount, since(c0), st.pixelsChanged);
+      else
+        std::snprintf(b, sizeof b, " edgeWidth [%.3g px, mix %.3g] %.1f ms (%lld px changed)", p.widthPx, p.amount,
+                      since(c0), st.pixelsChanged);
       opLog += b;
     }
-    const bool snOn = on(snEnable_), fgOn = on(fgEnable_);  // on() is false without Source
-    const std::vector<float> rgb = snOn || fgOn ? extractRgb(*src) : std::vector<float>();
     if (snOn) {
       SnapParams p;
       p.radiusPx = val(snRadius_) * scale;
@@ -753,6 +773,7 @@ class MatteRefineEffect : public OFX::ImageEffect {
   OFX::DoubleParam *csSmooth_, *csMaxShift_, *csCorner_, *csEdgeAt_;
   OFX::DoubleParam* sgAmount_;
   OFX::DoubleParam *ewWidth_, *ewMix_;
+  OFX::BooleanParam* ewMatch_;
   OFX::DoubleParam *snRadius_, *snBand_, *snDetail_, *snFromPicture_;
   OFX::DoubleParam *fgSmoothness_, *fgExtend_, *fgIgnore_, *fgMix_;
   OFX::BooleanParam* debugLog_;
@@ -1102,6 +1123,11 @@ class MatteRefineFactory : public OFX::PluginFactoryHelper<MatteRefineFactory> {
         ->setRange(0.5, 16.0);
     number(kPEwMix, "Width Mix", "0 = the input edge, 1 = the target width.", 1.0, 1.0, 1.0, 2,
            0.05, gEw);
+    boolean(kPEwMatch, "Match Picture",
+            "Take each edge's width from the picture's own edge softness (a focus pull: the matte as soft as "
+            "the defocused picture) instead of Edge Width px. Where the picture's edge is too faint, textured "
+            "or not at the matte's edge, the matte keeps its own width.",
+            false, gEw);
     auto* gSn = group("grpSnapToImage", "Snap to Image");
     boolean(kPSnEnable, "Enable",
             "Pull the edge onto the picture's edges (front input); only near the edge.", false, gSn);

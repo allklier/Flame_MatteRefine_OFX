@@ -22,7 +22,11 @@ struct EdgeWidthStats {
 };
 
 // in, out: w*h floats, row 0 = the top row. out may be in.
+// targetWidth (optional, w*h; Match Picture Softness, F4, ops/picture_softness.h): a target width per
+// contour pixel instead of widthPx, read at the inside contour pixels (> 0: the target, clamped as
+// widthPx; else none). Where no contour pixel near an edge's foot has a target the edge keeps its own
+// width, and the change fades with their share. nullptr: widthPx everywhere, bit for bit as before.
 void edgeWidth(const float* in, float* out, int w, int h, const EdgeWidthParams& p,
-               EdgeWidthStats* stats = nullptr);
+               EdgeWidthStats* stats = nullptr, const float* targetWidth = nullptr);
 
 }  // namespace mr
