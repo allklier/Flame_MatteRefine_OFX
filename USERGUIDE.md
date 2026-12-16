@@ -330,6 +330,20 @@ that needs a defined softness.
 | Enable | off | | Turns the operation on or off. |
 | Edge Width px | 2 | 0.5-16 | The edge's target width, from clear to solid. |
 | Width Mix | 1 | 0-1 | 0 = the input edge, 1 = the target width. In between blends. |
+| Match Picture | off | | Takes each edge's width from the picture instead of Edge Width px (below). |
+
+**Match Picture** is for focus pulls and soft-focus areas: a crisp matte over a defocused picture
+leaves a hard ring once the background is replaced. With it on, the node measures, all along the
+matte's edge, how soft the picture's own edge is (across the matte's edge, in the picture as it
+arrives) and gives the matte that width there, so the matte softens where the picture does and stays
+crisp where the picture is sharp. Where the picture's edge cannot be measured reliably (too little
+contrast, haze, a textured background right behind the edge, the picture's edge not where the
+matte's is) the matte keeps its own width there: nothing is guessed. Edge Width px is not used while
+it is on. Notes: edges softer than about 16 px (a strong defocus at UHD) are not matched and keep their
+width; on a log or video picture the measure is less exact (synthetic test: median error 4 % instead of
+2 % on a linear picture); motion blur
+along the edge is measured like defocus; the measure is per frame, so check a focus pull for
+flicker. Analyze it on your own footage with the `mr_softness` tool (docs/defocus_match.md).
 
 Tips:
 - A hard cut keeps a faint trace of its pixel staircase close to the steps. Turn on Contour
