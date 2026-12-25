@@ -30,17 +30,8 @@
 #include "ofxsImageEffect.h"
 #include "ofxsSupportPrivate.h"
 #include "ops/analyze_frame.h"
-#include "ops/clean_background.h"
-#include "ops/contour_smooth.h"
 #include "ops/edge_field.h"
-#include "ops/edge_width.h"
-#include "ops/fill_holes.h"
-#include "ops/foreground_colour.h"
-#include "ops/picture_softness.h"
-#include "ops/region_limit.h"
-#include "ops/shrink_grow.h"
-#include "ops/snap_to_image.h"
-#include "ops/solid_core.h"
+#include "ops/refine_chain.h"
 #include "process.h"
 #include "user_config.h"
 
@@ -64,45 +55,6 @@ constexpr const char* kPluginLabel = "Matte Refine";
 constexpr const char* kLimitClip = "Limit";  // optional mask (F1, docs/region_limit.md); stored in setups: never rename
 constexpr const char* kPView = "view";
 constexpr const char* kPView2 = "view2";  // the same View on tab 2, kept equal (decision 23)
-constexpr const char* kPFhEnable = "fhEnable";
-constexpr const char* kPFhThreshold = "fhThreshold";
-constexpr const char* kPFhMaxHole = "fhMaxHole";
-constexpr const char* kPFhBridge = "fhBridge";
-constexpr const char* kPFhRim = "fhRim";
-constexpr const char* kPFhClosedLeft = "fhClosedLeft";
-constexpr const char* kPFhClosedRight = "fhClosedRight";
-constexpr const char* kPFhClosedTop = "fhClosedTop";
-constexpr const char* kPFhClosedBottom = "fhClosedBottom";
-constexpr const char* kPScEnable = "scEnable";
-constexpr const char* kPScDepth = "scDepth";
-constexpr const char* kPScEdgeAt = "scEdgeAt";
-constexpr const char* kPScFeather = "scFeather";
-constexpr const char* kPCbEnable = "cbEnable";
-constexpr const char* kPCbMaxIsland = "cbMaxIsland";
-constexpr const char* kPCbBelow = "cbBackgroundBelow";
-constexpr const char* kPCbCrush = "cbCrush";
-constexpr const char* kPCbFeather = "cbCrushFeather";
-constexpr const char* kPCsEnable = "csEnable";
-constexpr const char* kPCsSmooth = "csSmooth";
-constexpr const char* kPCsMaxShift = "csMaxShift";
-constexpr const char* kPCsCorner = "csCorner";
-constexpr const char* kPCsEdgeAt = "csEdgeAt";
-constexpr const char* kPSgEnable = "sgEnable";
-constexpr const char* kPSgAmount = "sgAmount";
-constexpr const char* kPEwEnable = "ewEnable";
-constexpr const char* kPEwWidth = "ewWidth";
-constexpr const char* kPEwMix = "ewMix";
-constexpr const char* kPEwMatch = "ewMatchPicture";  // F4, docs/defocus_match.md
-constexpr const char* kPSnEnable = "snEnable";
-constexpr const char* kPSnRadius = "snRadius";
-constexpr const char* kPSnBand = "snBand";
-constexpr const char* kPSnDetail = "snDetail";
-constexpr const char* kPSnFromPicture = "snFromPicture";
-constexpr const char* kPFgEnable = "fgEnable";
-constexpr const char* kPFgSmoothness = "fgSmoothness";
-constexpr const char* kPFgExtend = "fgExtend";
-constexpr const char* kPFgIgnore = "fgIgnore";
-constexpr const char* kPFgMix = "fgMix";
 constexpr const char* kPDebugLog = "debugLog";
 constexpr const char* kPCollectLogs = "collectLogs";
 constexpr const char* kPSaveMatte = "saveMatte";
@@ -194,45 +146,12 @@ class MatteRefineEffect : public OFX::ImageEffect {
     dst_ = fetchClip(kOfxImageEffectOutputClipName);
     view_ = fetchChoiceParam(kPView);
     view2_ = fetchChoiceParam(kPView2);
-    fhEnable_ = fetchBooleanParam(kPFhEnable);
-    fhThreshold_ = fetchDoubleParam(kPFhThreshold);
-    fhMaxHole_ = fetchDoubleParam(kPFhMaxHole);
-    fhBridge_ = fetchDoubleParam(kPFhBridge);
-    fhRim_ = fetchDoubleParam(kPFhRim);
-    fhClosedLeft_ = fetchBooleanParam(kPFhClosedLeft);
-    fhClosedRight_ = fetchBooleanParam(kPFhClosedRight);
-    fhClosedTop_ = fetchBooleanParam(kPFhClosedTop);
-    fhClosedBottom_ = fetchBooleanParam(kPFhClosedBottom);
-    scEnable_ = fetchBooleanParam(kPScEnable);
-    scDepth_ = fetchDoubleParam(kPScDepth);
-    scEdgeAt_ = fetchDoubleParam(kPScEdgeAt);
-    scFeather_ = fetchDoubleParam(kPScFeather);
-    cbEnable_ = fetchBooleanParam(kPCbEnable);
-    cbMaxIsland_ = fetchDoubleParam(kPCbMaxIsland);
-    cbBelow_ = fetchDoubleParam(kPCbBelow);
-    cbCrush_ = fetchDoubleParam(kPCbCrush);
-    cbFeather_ = fetchDoubleParam(kPCbFeather);
-    csEnable_ = fetchBooleanParam(kPCsEnable);
-    csSmooth_ = fetchDoubleParam(kPCsSmooth);
-    csMaxShift_ = fetchDoubleParam(kPCsMaxShift);
-    csCorner_ = fetchDoubleParam(kPCsCorner);
-    csEdgeAt_ = fetchDoubleParam(kPCsEdgeAt);
-    sgEnable_ = fetchBooleanParam(kPSgEnable);
-    sgAmount_ = fetchDoubleParam(kPSgAmount);
-    ewEnable_ = fetchBooleanParam(kPEwEnable);
-    ewWidth_ = fetchDoubleParam(kPEwWidth);
-    ewMix_ = fetchDoubleParam(kPEwMix);
-    ewMatch_ = fetchBooleanParam(kPEwMatch);
-    snEnable_ = fetchBooleanParam(kPSnEnable);
-    snRadius_ = fetchDoubleParam(kPSnRadius);
-    snBand_ = fetchDoubleParam(kPSnBand);
-    snDetail_ = fetchDoubleParam(kPSnDetail);
-    snFromPicture_ = fetchDoubleParam(kPSnFromPicture);
-    fgEnable_ = fetchBooleanParam(kPFgEnable);
-    fgSmoothness_ = fetchDoubleParam(kPFgSmoothness);
-    fgExtend_ = fetchDoubleParam(kPFgExtend);
-    fgIgnore_ = fetchDoubleParam(kPFgIgnore);
-    fgMix_ = fetchDoubleParam(kPFgMix);
+    for (int i = 0; i < kRefineParamCount; ++i) {  // the operations' params, from the table
+      if (refineParam(i).isBool)
+        bools_[i] = fetchBooleanParam(refineParam(i).id);
+      else
+        doubles_[i] = fetchDoubleParam(refineParam(i).id);
+    }
     debugLog_ = fetchBooleanParam(kPDebugLog);
     OFX::StringParam* nodeIdParam = fetchStringParam(kPNodeId);
     try {
@@ -385,196 +304,28 @@ class MatteRefineEffect : public OFX::ImageEffect {
       }
     }
     const float* region = limitW.empty() ? nullptr : limitW.data();
-    // With a Limit each op writes to opOut (its input stays in result), the blend goes into opOut, then
-    // the two swap: one pass per op, no copy.
-    std::vector<float> opOut(region ? matte.size() : 0);
-    auto opEnd = [&](std::vector<float>& v) {
-      if (!region) return;
-      limitToRegion(v.data(), opOut.data(), region, v.size());
-      v.swap(opOut);
-    };
     const auto t1 = std::chrono::steady_clock::now();
 
-    // The operations, in their fixed order (decision 3).
-    std::vector<float> result = matte;
-    std::string opLog;
-    const double scale = args.renderScale.x;  // pixel params scale (decision 6)
-    auto on = [&](OFX::BooleanParam* b) {
-      bool v = false;
-      b->getValueAtTime(args.time, v);
-      return mi && v;
-    };
-    auto val = [&](OFX::DoubleParam* d) { return d->getValueAtTime(args.time); };
-    auto since = [](std::chrono::steady_clock::time_point t) {
-      return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
-    };
-    if (on(cbEnable_)) {
-      CleanBackgroundParams p;
-      p.maxIslandPercent = val(cbMaxIsland_);
-      p.backgroundBelow = float(val(cbBelow_));
-      p.crushPx = val(cbCrush_) * scale;
-      p.featherPx = val(cbFeather_) * scale;
-      p.fringePx *= scale;
-      CleanBackgroundStats st;
-      const auto c0 = std::chrono::steady_clock::now();
-      cleanBackground(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
-      opEnd(result);
-      char b[200];
-      std::snprintf(b, sizeof b, " clean [island=%.3g%% below=%.3g crush=%.3g/%.3g] %.1f ms (%d islands, %lld px removed, %lld crushed)",
-                    p.maxIslandPercent, p.backgroundBelow, p.crushPx, p.featherPx, since(c0),
-                    st.islandsRemoved, st.pixelsRemoved, st.pixelsCrushed);
-      opLog += b;
-    }
-    bool fhOn = true;
-    fhEnable_->getValueAtTime(args.time, fhOn);
-    if (mi && fhOn) {
-      FillHolesParams p;
-      p.threshold = float(fhThreshold_->getValueAtTime(args.time));
-      p.maxHolePercent = fhMaxHole_->getValueAtTime(args.time);
-      p.bridgePx = fhBridge_->getValueAtTime(args.time) * args.renderScale.x;  // decision 6
-      p.rimPx = fhRim_->getValueAtTime(args.time) * args.renderScale.x;
-      p.closedLeft = fhClosedLeft_->getValueAtTime(args.time);
-      p.closedRight = fhClosedRight_->getValueAtTime(args.time);
-      p.closedTop = fhClosedTop_->getValueAtTime(args.time);
-      p.closedBottom = fhClosedBottom_->getValueAtTime(args.time);
-      FillHolesStats st;
-      const auto f0 = std::chrono::steady_clock::now();
-      fillHoles(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
-      opEnd(result);
-      char b[400];
-      std::snprintf(b, sizeof b,
-                    " fillHoles [thr=%.3g max=%.3g%% bridge=%.3g rim=%.3g closed=%s%s%s%s] %.1f ms "
-                    "(%d filled, %d too large, %d notches kept, %lld px changed; %.2f%% below "
-                    "thr, %.2f%% outside)",
-                    p.threshold, p.maxHolePercent, p.bridgePx, p.rimPx, p.closedLeft ? "L" : "",
-                    p.closedRight ? "R" : "", p.closedTop ? "T" : "", p.closedBottom ? "B" : "",
-                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - f0).count(),
-                    st.holesFilled, st.holesTooLarge, st.notchesKept, st.pixelsChanged,
-                    100.0 * st.belowThreshold / std::max<size_t>(matte.size(), 1),
-                    100.0 * st.outsidePixels / std::max<size_t>(matte.size(), 1));
-      opLog += b;
-    }
-    bool scOn = false;
-    scEnable_->getValueAtTime(args.time, scOn);
-    if (mi && scOn) {
-      SolidCoreParams p;
-      p.depthPx = scDepth_->getValueAtTime(args.time) * args.renderScale.x;  // decision 6
-      p.edgeAt = float(scEdgeAt_->getValueAtTime(args.time));
-      p.featherPx = scFeather_->getValueAtTime(args.time) * args.renderScale.x;
-      SolidCoreStats st;
-      const auto c0 = std::chrono::steady_clock::now();
-      solidCore(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
-      opEnd(result);
-      char b[160];
-      std::snprintf(b, sizeof b,
-                    " solidCore [depth=%.3g feather=%.3g edge=%.3g] %.1f ms (%lld px changed)",
-                    p.depthPx, p.featherPx, p.edgeAt,
-                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - c0).count(),
-                    st.pixelsChanged);
-      opLog += b;
-    }
-    if (on(csEnable_)) {
-      ContourSmoothParams p;
-      p.smoothPx = val(csSmooth_) * scale;
-      p.maxShiftPx = val(csMaxShift_) * scale;
-      p.cornerDeg = val(csCorner_);
-      p.edgeAt = float(val(csEdgeAt_));
-      ContourSmoothStats st;
-      const auto c0 = std::chrono::steady_clock::now();
-      contourSmooth(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
-      opEnd(result);
-      char b[200];
-      std::snprintf(b, sizeof b, " smooth [%.3g px, max %.3g, corner %.3g, edge %.3g] %.1f ms (%lld px changed%s)",
-                    p.smoothPx, p.maxShiftPx, p.cornerDeg, p.edgeAt, since(c0), st.pixelsChanged,
-                    st.skipped ? ", SKIPPED: noisy matte" : "");
-      opLog += b;
-    }
-    double growPx = 0.0;  // the matte was grown this much (user units): Edge Colour Unmix ignores it
-    if (on(sgEnable_)) {
-      ShrinkGrowParams p;
-      p.amountPx = val(sgAmount_) * scale;
-      growPx = std::max(0.0, val(sgAmount_));
-      ShrinkGrowStats st;
-      const auto c0 = std::chrono::steady_clock::now();
-      shrinkGrow(result.data(), region ? opOut.data() : result.data(), w, h, p, &st);
-      opEnd(result);
-      char b[160];
-      std::snprintf(b, sizeof b, " shrinkGrow [%.3g px] %.1f ms (%d passes, %lld px changed)",
-                    p.amountPx, since(c0), st.passes, st.pixelsChanged);
-      opLog += b;
-    }
-    const bool ewOn = on(ewEnable_), ewMatch = ewOn && on(ewMatch_);
-    const bool snOn = on(snEnable_), fgOn = on(fgEnable_);  // on() is false without Source
-    const std::vector<float> rgb = snOn || fgOn || ewMatch ? extractRgb(*src) : std::vector<float>();
-    if (ewOn) {
-      EdgeWidthParams p;
-      p.widthPx = val(ewWidth_) * scale;
-      p.amount = val(ewMix_);
-      EdgeWidthStats st;
-      const auto c0 = std::chrono::steady_clock::now();
-      // Match Picture (F4, docs/defocus_match.md): the target width per edge from the picture's own edge
-      // softness, in pixels of this render (so proxies match, decision 6); where the picture cannot be
-      // measured the matte keeps its width. Analysis only: the picture as it arrives (decision 24).
-      std::vector<float> target;
-      SoftnessStats ss;
-      if (ewMatch) {
-        target.resize(result.size());
-        measurePictureSoftness(result.data(), rgb.data(), w, h, SoftnessParams(), target.data(), nullptr, &ss);
-      }
-      edgeWidth(result.data(), region ? opOut.data() : result.data(), w, h, p, &st,
-                ewMatch ? target.data() : nullptr);
-      opEnd(result);
-      char b[240];
-      if (ewMatch)
-        std::snprintf(b, sizeof b,
-                      " edgeWidth [match picture: %lld/%lld edge px with a target, median %.3g px; mix %.3g] %.1f ms "
-                      "(%lld px changed)",
-                      ss.targets, ss.contour, ss.medianTarget, p.amount, since(c0), st.pixelsChanged);
-      else
-        std::snprintf(b, sizeof b, " edgeWidth [%.3g px, mix %.3g] %.1f ms (%lld px changed)", p.widthPx, p.amount,
-                      since(c0), st.pixelsChanged);
-      opLog += b;
-    }
-    if (snOn) {
-      SnapParams p;
-      p.radiusPx = val(snRadius_) * scale;
-      p.bandPx = val(snBand_) * scale;
-      p.detail = val(snDetail_);
-      p.fromPicture = val(snFromPicture_);
-      SnapStats st;
-      const auto c0 = std::chrono::steady_clock::now();
-      snapToImage(result.data(), rgb.data(), result.data(), w, h, p, &st, region);  // its own weight
-      char b[200];
-      std::snprintf(b, sizeof b, " snap [r %.3g, band %.3g, detail %.3g, picture %.3g] %.1f ms (%lld px changed, max %.3f)",
-                    p.radiusPx, p.bandPx, p.detail, p.fromPicture, since(c0), st.pixelsChanged, st.maxChange);
-      opLog += b;
-    }
-    // Edge Colour Unmix (foreground_colour) changes the picture, not the matte: View Picture.
-    std::vector<float> fg;
+    // The operations, in their fixed order (decision 3): refineChain(), shared with the command line.
+    RefineSettings settings;
+    for (int i = 0; i < kRefineParamCount; ++i)
+      settings.v[i] = refineParam(i).isBool ? double(bools_[i]->getValueAtTime(args.time))
+                                            : doubles_[i]->getValueAtTime(args.time);
+    RefineOutput refined;
+    if (mi)
+      refined = refineChain(matte, refineNeedsPicture(settings) ? extractRgb(*src) : std::vector<float>(), region, w,
+                            h, settings, args.renderScale.x);
+    else
+      refined.matte = matte;
+    const std::vector<float>& result = refined.matte;
+    const std::vector<float>& fg = refined.fg;  // Edge Colour Unmix changes the picture, not the matte: View Picture
     bool error = false;
-    if (fgOn) {
+    if (mi && settings.on(kFgEnable)) {
       const std::string problem = fgColourspaceProblem();
       if (!problem.empty()) {
         warning = problem;
         error = true;
       }
-      FgParams p;
-      p.smoothness = val(fgSmoothness_);
-      p.extendPx = val(fgExtend_) * scale;
-      // Decision 26: a grown matte holds old-background pixels as "solid": ignore that much more.
-      p.ignoreOuterPx = (val(fgIgnore_) + growPx) * scale;
-      p.mix = float(val(fgMix_));
-      FgStats st;
-      fg.resize(rgb.size());
-      const auto c0 = std::chrono::steady_clock::now();
-      foregroundColour(rgb.data(), result.data(), fg.data(), w, h, p, &st);
-      if (region) limitToRegion(rgb.data(), fg.data(), region, size_t(w) * h, 3);  // the picture outside
-      char b[160];
-      std::snprintf(b, sizeof b,
-                    " fgColour [smooth %.3g, extend %.3g, ignore %.3g, mix %.3g] %.1f ms (%lld edge px, %lld ignored)",
-                    p.smoothness, p.extendPx, p.ignoreOuterPx, p.mix, since(c0), st.edgePixels,
-                    st.ignoredPixels);
-      opLog += b;
     }
     // Grey Inside: semi-transparent pixels more than 4 px inside the 0.5 contour.
     const std::vector<float> sd = view == kViewGreyInside && mi
@@ -601,14 +352,7 @@ class MatteRefineEffect : public OFX::ImageEffect {
           px[0] = px[1] = px[2] = 0.0f;
         } else if (view == kViewShowChanges) {
           // The input matte in grey; raised pixels tinted magenta, lowered ones green.
-          const float m = matte[i], d = a - m;
-          if (d >= 0.0f) {
-            px[0] = px[2] = m * (1.0f - d) + d;
-            px[1] = m * (1.0f - d);
-          } else {
-            px[0] = px[2] = a;
-            px[1] = std::min(1.0f, a - d);
-          }
+          showChangesPixel(matte[i], a, px);
         } else if (view == kViewMatte) {
           px[0] = px[1] = px[2] = a;
         } else if (view == kViewTrimap) {
@@ -643,7 +387,7 @@ class MatteRefineEffect : public OFX::ImageEffect {
     LOGD("render t=%g %dx%d scale=%g view=%s:%s%s read %.1f ms,%s total %.1f ms%s%s",
          args.time, w, h, args.renderScale.x, kViewNames[std::min(std::max(view, 0), 4)], inLog.c_str(),
          limitLog.c_str(),
-         std::chrono::duration<double, std::milli>(t1 - t0).count(), opLog.c_str(),
+         std::chrono::duration<double, std::milli>(t1 - t0).count(), refined.log.c_str(),
          std::chrono::duration<double, std::milli>(t2 - t0).count(), warning.empty() ? "" : " | ",
          warning.c_str());
   }
@@ -671,26 +415,12 @@ class MatteRefineEffect : public OFX::ImageEffect {
          r.measured.ms, r.cleanEnable, r.fillEnable, r.fill.threshold, r.fill.maxHolePercent,
          r.fill.bridgePx, r.coreEnable, r.constantMatte ? " [constant]" : "", r.noSubject ? " [no subject]" : "",
          r.noisy ? " [noisy]" : "", r.tooSmall ? " [too small]" : "");
-    if (!r.constantMatte && !r.noSubject && !r.noisy && !r.tooSmall) {  // else nothing is changed
-      const double sc = scale > 0.0 ? scale : 1.0;
-      cbEnable_->setValue(r.cleanEnable);
-      cbMaxIsland_->setValue(r.clean.maxIslandPercent);
-      cbBelow_->setValue(r.clean.backgroundBelow);
-      cbCrush_->setValue(r.clean.crushPx / sc);
-      fhEnable_->setValue(r.fillEnable);
-      fhThreshold_->setValue(r.fill.threshold);
-      fhMaxHole_->setValue(r.fill.maxHolePercent);
-      fhBridge_->setValue(r.fill.bridgePx / sc);
-      fhRim_->setValue(r.fill.rimPx / sc);
-      fhClosedLeft_->setValue(r.fill.closedLeft);
-      fhClosedRight_->setValue(r.fill.closedRight);
-      fhClosedTop_->setValue(r.fill.closedTop);
-      fhClosedBottom_->setValue(r.fill.closedBottom);
-      scEnable_->setValue(r.coreEnable);
-      scDepth_->setValue(r.core.depthPx / sc);
-      scEdgeAt_->setValue(r.core.edgeAt);
-      scFeather_->setValue(r.core.featherPx / sc);
-    }
+    forEachAnalyzed(r, scale, [&](RefineParam p, double v) {  // no confidence: nothing is changed
+      if (bools_[p])
+        bools_[p]->setValue(v != 0.0);
+      else
+        doubles_[p]->setValue(v);
+    });
     sendMessage(OFX::Message::eMessageMessage, "", text);
   }
 
@@ -755,27 +485,8 @@ class MatteRefineEffect : public OFX::ImageEffect {
   OFX::Clip* limit_;
   OFX::Clip* dst_;
   OFX::ChoiceParam* view_;
-  OFX::BooleanParam* fhEnable_;
-  OFX::DoubleParam* fhThreshold_;
-  OFX::DoubleParam* fhMaxHole_;
-  OFX::DoubleParam* fhBridge_;
-  OFX::DoubleParam* fhRim_;
-  OFX::BooleanParam* fhClosedLeft_;
-  OFX::BooleanParam* fhClosedRight_;
-  OFX::BooleanParam* fhClosedTop_;
-  OFX::BooleanParam* fhClosedBottom_;
-  OFX::BooleanParam* scEnable_;
-  OFX::DoubleParam* scDepth_;
-  OFX::DoubleParam* scEdgeAt_;
-  OFX::DoubleParam* scFeather_;
-  OFX::BooleanParam *cbEnable_, *csEnable_, *sgEnable_, *ewEnable_, *snEnable_, *fgEnable_;
-  OFX::DoubleParam *cbMaxIsland_, *cbBelow_, *cbCrush_, *cbFeather_;
-  OFX::DoubleParam *csSmooth_, *csMaxShift_, *csCorner_, *csEdgeAt_;
-  OFX::DoubleParam* sgAmount_;
-  OFX::DoubleParam *ewWidth_, *ewMix_;
-  OFX::BooleanParam* ewMatch_;
-  OFX::DoubleParam *snRadius_, *snBand_, *snDetail_, *snFromPicture_;
-  OFX::DoubleParam *fgSmoothness_, *fgExtend_, *fgIgnore_, *fgMix_;
+  OFX::BooleanParam* bools_[kRefineParamCount] = {};    // by RefineParam; one of the two is set
+  OFX::DoubleParam* doubles_[kRefineParamCount] = {};
   OFX::BooleanParam* debugLog_;
   std::string nodeId_;
   bool inChangedParam_ = false;
@@ -950,18 +661,23 @@ class MatteRefineFactory : public OFX::PluginFactoryHelper<MatteRefineFactory> {
       p->setParent(*g);
       return p;
     };
+    // An operation's params, first to last, from the table (ops/refine_params).
     // Digits and increment: Flame showed the first build's doubles as integers (2026-10-21).
-    auto number = [&](const char* name, const char* text, const char* hint, double def,
-                      double maxRange, double maxDisplay, int digits, double increment,
-                      OFX::GroupParamDescriptor* g) {
-      auto* p = labelled(desc.defineDoubleParam(name), text, hint);
-      p->setRange(0.0, maxRange);
-      p->setDisplayRange(0.0, maxDisplay);
-      p->setDigits(digits);
-      p->setIncrement(increment);
-      p->setDefault(def);
-      p->setParent(*g);
-      return p;
+    auto params = [&](RefineParam first, RefineParam last, OFX::GroupParamDescriptor* g) {
+      for (int i = first; i <= last; ++i) {
+        const RefineParamInfo& t = refineParam(i);
+        if (t.isBool) {
+          boolean(t.id, t.label, t.hint, t.def != 0.0, g);
+          continue;
+        }
+        auto* p = labelled(desc.defineDoubleParam(t.id), t.label, t.hint);
+        p->setRange(t.min, t.max);
+        p->setDisplayRange(t.displayMin, t.displayMax);
+        p->setDigits(t.digits);
+        p->setIncrement(t.increment);
+        p->setDefault(t.def);
+        p->setParent(*g);
+      }
     };
 
     // --- Matte (3 rows): view, version. The matte is the source alpha (decision 4). ---
@@ -986,21 +702,7 @@ class MatteRefineFactory : public OFX::PluginFactoryHelper<MatteRefineFactory> {
 
     // --- Clean & Crush (5 rows; A1 + A2, runs first) ---
     auto* gCb = group("grpCleanBackground", "Clean & Crush");
-    boolean(kPCbEnable, "Enable",
-            "Remove small islands outside the subject and crush background haze beyond the edge.",
-            false, gCb);
-    number(kPCbMaxIsland, "Max Island %",
-           "Islands up to this % of the frame area are removed with their fringe. 0 = keep all.",
-           0.05, 10.0, 1.0, 3, 0.01, gCb);
-    number(kPCbBelow, "Background Below",
-           "Matte below this is background or haze; islands and the crush edge are measured at it.",
-           0.15, 0.5, 0.5, 3, 0.01, gCb)
-        ->setRange(0.01, 0.5);
-    number(kPCbCrush, "Crush Beyond px",
-           "Everything farther than this outside the edge becomes 0. 0 = no crush.", 4.0, 100.0,
-           30.0, 1, 0.5, gCb);
-    number(kPCbFeather, "Crush Feather px", "The crush fades in over this many pixels.", 2.0,
-           20.0, 10.0, 1, 0.5, gCb);
+    params(kCbEnable, kCbFeather, gCb);
 
     labelled(desc.definePushButtonParam(kPAnalyze), "Analyze Frame",
              "Look at this frame's matte and set Clean & Crush, Fill Holes and Solid Core for it; "
@@ -1009,49 +711,15 @@ class MatteRefineFactory : public OFX::PluginFactoryHelper<MatteRefineFactory> {
 
     // --- Fill Holes (5 rows; decisions 8-10) ---
     auto* gFh = group("grpFillHoles", "Fill Holes");
-    boolean(kPFhEnable, "Enable", "Fill holes enclosed by solid matte with white.", true, gFh);
-    number(kPFhThreshold, "Solid Above", "Matte at or above this value counts as solid.", 0.95, 1.0,
-           1.0, 3, 0.01, gFh);
-    number(kPFhMaxHole, "Max Hole %",
-           "Holes larger than this percentage of the frame stay open (real gaps, e.g. an arm "
-           "on a hip). 0 = fill every enclosed hole.",
-           1.0, 100.0, 10.0, 2, 0.1, gFh);
-    number(kPFhBridge, "Bridge Gaps px",
-           "Also fill holes whose solid edge has a gap up to this many pixels wide. 0 = only "
-           "fully enclosed holes.",
-           0.0, 200.0, 20.0, 1, 0.5, gFh);
-    number(kPFhRim, "Rim px",
-           "Also lift the soft rim around a filled hole to white, up to this many pixels into "
-           "the solid matte.",
-           1.0, 50.0, 5.0, 1, 0.5, gFh);
+    params(kFhEnable, kFhRim, gFh);
 
     // --- Fill Holes Edges (4 rows) ---
     auto* gEdges = group("grpFillHolesEdges", "Fill Holes Edges");
-    const char* edgeHint = "Treat this frame edge as solid, e.g. a subject cut by the frame: "
-                           "holes reaching it are filled.";
-    boolean(kPFhClosedLeft, "Left Closed", edgeHint, false, gEdges);
-    boolean(kPFhClosedRight, "Right Closed", edgeHint, false, gEdges);
-    boolean(kPFhClosedTop, "Top Closed", edgeHint, false, gEdges);
-    boolean(kPFhClosedBottom, "Bottom Closed", edgeHint, false, gEdges);
+    params(kFhClosedLeft, kFhClosedBottom, gEdges);
 
     // --- Solid Core (4 rows; decisions 15, 16) ---
     auto* gSc = group("grpSolidCore", "Solid Core");
-    boolean(kPScEnable, "Enable",
-            "Make everything deeper than Depth inside the matte solid white; the outer Depth "
-            "pixels of edge are not touched.",
-            false, gSc);
-    number(kPScDepth, "Depth px",
-           "The core starts this many pixels inside the edge. Smaller = more of the soft edge "
-           "becomes solid.",
-           6.0, 200.0, 50.0, 1, 0.5, gSc);
-    number(kPScFeather, "Feather px",
-           "The core fades in over this many pixels after Depth, so its edge is smooth. 0 = a "
-           "hard core.",
-           2.0, 50.0, 10.0, 1, 0.5, gSc);
-    // Not 0: nothing is below 0, so the whole frame would be core and turn white (Flame test 3).
-    number(kPScEdgeAt, "Edge At", "The matte value where the edge is measured from.", 0.5, 1.0,
-           1.0, 3, 0.01, gSc)
-        ->setRange(0.01, 1.0);
+    params(kScEnable, kScEdgeAt, gSc);
 
     // --- Support (3 rows, per user) ---
     auto* gSupport = group("grpSupport", "Support");
@@ -1092,71 +760,15 @@ class MatteRefineFactory : public OFX::PluginFactoryHelper<MatteRefineFactory> {
     version2->setEvaluateOnChange(false);
     version2->setParent(*gMatte2);
     auto* gCs = group("grpContourSmooth", "Contour Smooth");
-    boolean(kPCsEnable, "Enable",
-            "Take wiggle and chatter off the edge line; the edge's softness and corners are kept.",
-            false, gCs);
-    number(kPCsSmooth, "Smooth px", "Wiggles up to this wavelength are removed.", 30.0, 100.0,
-           100.0, 1, 1.0, gCs)
-        ->setRange(5.0, 100.0);
-    number(kPCsMaxShift, "Max Shift px", "The edge never moves farther than this.", 1.5, 3.0, 3.0,
-           2, 0.25, gCs)
-        ->setRange(0.25, 3.0);
-    number(kPCsCorner, "Corner deg", "Turns sharper than this are corners and kept.", 20.0, 90.0,
-           90.0, 0, 1.0, gCs)
-        ->setRange(10.0, 90.0);
-    number(kPCsEdgeAt, "Edge At", "The matte value of the edge line that is smoothed.", 0.5, 0.95,
-           0.95, 3, 0.01, gCs)
-        ->setRange(0.05, 0.95);
+    params(kCsEnable, kCsEdgeAt, gCs);
     auto* gSg = group("grpShrinkGrow", "Shrink / Grow");
-    boolean(kPSgEnable, "Enable",
-            "Move the edge out (grow) or in (shrink); each part of the edge keeps its softness.",
-            false, gSg);
-    auto* amount = number(kPSgAmount, "Grow (-Shrink) px",
-                          "Pixels to move the edge outward; negative moves it inward.", 1.0, 20.0,
-                          10.0, 2, 0.25, gSg);
-    amount->setRange(-20.0, 20.0);
-    amount->setDisplayRange(-10.0, 10.0);
+    params(kSgEnable, kSgAmount, gSg);
     auto* gEw = group("grpEdgeWidth", "Edge Width");
-    boolean(kPEwEnable, "Enable", "Give the whole edge one consistent softness.", false, gEw);
-    number(kPEwWidth, "Edge Width px", "The edge's target width, from clear to solid.", 2.0, 16.0,
-           16.0, 2, 0.25, gEw)
-        ->setRange(0.5, 16.0);
-    number(kPEwMix, "Width Mix", "0 = the input edge, 1 = the target width.", 1.0, 1.0, 1.0, 2,
-           0.05, gEw);
-    boolean(kPEwMatch, "Match Picture",
-            "Take each edge's width from the picture's own edge softness (a focus pull: the matte as soft as "
-            "the defocused picture) instead of Edge Width px. Where the picture's edge is too faint, textured "
-            "or not at the matte's edge, the matte keeps its own width.",
-            false, gEw);
+    params(kEwEnable, kEwMatch, gEw);
     auto* gSn = group("grpSnapToImage", "Snap to Image");
-    boolean(kPSnEnable, "Enable",
-            "Pull the edge onto the picture's edges (front input); only near the edge.", false, gSn);
-    number(kPSnRadius, "Radius px", "The window the picture is compared in.", 8.0, 32.0, 32.0, 1,
-           0.5, gSn)
-        ->setRange(1.0, 32.0);
-    number(kPSnBand, "Band px", "Changes reach this far from the edge or a soft matte area.", 12.0, 64.0, 64.0, 1, 0.5,
-           gSn);
-    number(kPSnDetail, "Detail", "Higher follows weaker picture edges.", 0.5, 1.0, 1.0, 2, 0.05,
-           gSn);
-    number(kPSnFromPicture, "Edge From Picture",
-           "0 = keep the matte's own softness, 1 = take the softness from the picture.", 0.35, 1.0,
-           1.0, 2, 0.05, gSn);
+    params(kSnEnable, kSnFromPicture, gSn);
     auto* gFg = group("grpForegroundColour", "Edge Colour Unmix");  // decision 25
-    boolean(kPFgEnable, "Enable",
-            "Removes the old background's colour from soft edges (RGB only, the matte is unchanged); "
-            "View Picture shows it.", false, gFg);
-    number(kPFgSmoothness, "Edge Smoothness", "Higher = flatter foreground colour in the edge.",
-           0.005, 0.5, 0.2, 4, 0.001, gFg)
-        ->setRange(0.0001, 0.5);
-    number(kPFgExtend, "Extend px", "Also solve this far beyond the soft edge.", 3.0, 20.0, 20.0,
-           1, 0.5, gFg);
-    number(kPFgIgnore, "Ignore Outer px",
-           "Estimate the colour only from pixels this deep inside the edge, so a matte that is "
-           "too big (green edge) still unmixes. Shrink / Grow's amount is added when it is on.",
-           3.0, 20.0, 10.0, 1, 0.5, gFg);
-    number(kPFgMix, "Mix", "0 = the picture, 1 = the clean foreground colour.", 1.0, 1.0, 1.0, 2,
-           0.05, gFg);
-
+    params(kFgEnable, kFgMix, gFg);
   }
 
   OFX::ImageEffect* createInstance(OfxImageEffectHandle handle, OFX::ContextEnum) override {

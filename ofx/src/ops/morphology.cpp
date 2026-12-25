@@ -13,8 +13,17 @@
 
 namespace mr {
 
+namespace {
+std::atomic<int> threadLimit{0};
+}  // namespace
+int hardwareThreads() {
+  const int limit = threadLimit;
+  return limit > 0 ? limit : int(std::thread::hardware_concurrency());
+}
+void setThreadLimit(int n) { threadLimit = n; }
+
 Workers::Workers() {
-  const int t = std::max(1, std::min(int(std::thread::hardware_concurrency()), 32));
+  const int t = std::max(1, std::min(hardwareThreads(), 32));
   for (int k = 1; k < t; ++k) threads_.emplace_back(&Workers::loop, this, k);
 }
 

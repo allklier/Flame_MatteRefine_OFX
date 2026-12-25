@@ -75,7 +75,8 @@ add_library(mr_ops STATIC ofx/src/ops/morphology.cpp ofx/src/ops/edge_field.cpp
   ofx/src/ops/fill_holes.cpp ofx/src/ops/solid_core.cpp ofx/src/ops/snap_to_image.cpp
   ofx/src/ops/foreground_colour.cpp ofx/src/ops/clean_background.cpp
   ofx/src/ops/contour_smooth.cpp ofx/src/ops/analyze_frame.cpp ofx/src/ops/shrink_grow.cpp ofx/src/ops/edge_width.cpp
-  ofx/src/ops/region_trimap.cpp ofx/src/ops/region_limit.cpp ofx/src/ops/picture_softness.cpp)
+  ofx/src/ops/region_trimap.cpp ofx/src/ops/region_limit.cpp ofx/src/ops/picture_softness.cpp
+  ofx/src/ops/refine_params.cpp ofx/src/ops/refine_chain.cpp)
 target_include_directories(mr_ops PUBLIC ofx/src)
 target_compile_options(mr_ops PRIVATE -Wall -Wextra -fvisibility=hidden)
 target_link_libraries(mr_ops PUBLIC Threads::Threads)
@@ -194,6 +195,10 @@ add_executable(test_picture_softness ofx/tests/test_picture_softness.cpp)
 target_link_libraries(test_picture_softness PRIVATE mr_ops mr_synth_lib)
 add_test(NAME picture_softness COMMAND test_picture_softness)
 set_tests_properties(picture_softness PROPERTIES LABELS smoke)
+add_executable(test_refine_chain ofx/tests/test_refine_chain.cpp)
+target_link_libraries(test_refine_chain PRIVATE mr_ops mr_synth_lib)
+add_test(NAME refine_chain COMMAND test_refine_chain)
+set_tests_properties(refine_chain PROPERTIES LABELS smoke)
 
 add_executable(test_load_bundle ofx/tests/test_load_bundle.cpp)
 target_include_directories(test_load_bundle PRIVATE ${OFX_DIR}/include)

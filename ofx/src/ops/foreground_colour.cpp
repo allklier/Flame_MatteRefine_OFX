@@ -44,6 +44,8 @@
 #include <utility>
 #include <vector>
 
+#include "ops/threads.h"
+
 namespace mr {
 
 namespace {
@@ -61,7 +63,7 @@ constexpr double kSoftLink = 0.05;  // an ignored pixel's weight of a soft neigh
 template <class F>
 void parallelFor(int n, int minPerThread, F fn) {
   const int t =
-      std::max(1, std::min({int(std::thread::hardware_concurrency()), 32, n / minPerThread}));
+      std::max(1, std::min({hardwareThreads(), 32, n / minPerThread}));
   if (t == 1) {
     fn(0, n);
     return;
@@ -157,7 +159,7 @@ struct Solver {
       work[y + 1] = work[y] + rowWork;
     }
     const int t = int(std::max<long long>(
-        1, std::min<long long>({(long long)std::thread::hardware_concurrency(), 32, work[h] / 4096})));
+        1, std::min<long long>({(long long)hardwareThreads(), 32, work[h] / 4096})));
     Barrier barrier(t);
     auto body = [&](int k) {
       const int y0 = int(std::lower_bound(work.begin(), work.end(), work[h] * k / t) - work.begin());
@@ -260,7 +262,7 @@ OuterBand outerBand(const float* alpha, int w, int h, double r) {
   out.mask.reset(static_cast<uint8_t*>(std::calloc(size_t(w) * h, 1)));
   if (!out.mask) throw std::bad_alloc();
   uint8_t* mask = out.mask.get();  // 1 = band, 2 = band near the core (ignored)
-  const int bands = std::max(1, std::min({int(std::thread::hardware_concurrency()), 32, h / 16}));
+  const int bands = std::max(1, std::min({hardwareThreads(), 32, h / 16}));
   auto solid = [&](size_t i) { return clampAlpha(alpha[i]) >= 0.5f; };
   // Seeds per row; each thread keeps the rows' above / at / below 0.5 flags of y - 1, y, y + 1
   // so every alpha is read once.

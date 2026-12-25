@@ -11,6 +11,8 @@
 #include <thread>
 #include <vector>
 
+#include "ops/threads.h"
+
 namespace mr {
 
 using Mask = std::vector<uint8_t>;
@@ -19,7 +21,7 @@ using Mask = std::vector<uint8_t>;
 template <class F>
 void parallelFor(int n, int minPerThread, F fn) {
   const int t =
-      std::max(1, std::min({int(std::thread::hardware_concurrency()), 32, n / minPerThread}));
+      std::max(1, std::min({hardwareThreads(), 32, n / minPerThread}));
   if (t == 1) {
     fn(0, n);
     return;
@@ -79,7 +81,7 @@ void parallelFor(Workers* wk, int n, int minPerThread, F fn) {
 // thread, kept across its items.
 template <class S, class F>
 void dynamicFor(Workers* wk, int n, F fn) {
-  const int threads = wk ? wk->size() : std::min(int(std::thread::hardware_concurrency()), 32);
+  const int threads = wk ? wk->size() : std::min(hardwareThreads(), 32);
   const int t = std::max(1, std::min(threads, n));
   std::atomic<int> next{0};
   parallelFor(wk, t, 1, [&](int, int) {

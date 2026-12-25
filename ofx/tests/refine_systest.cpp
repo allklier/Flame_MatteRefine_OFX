@@ -21,11 +21,13 @@
 #include <vector>
 
 #include "ofxColour.h"
+#include "ofxParam.h"
 #include "ofx_host.h"
 #include "ops/fill_holes.h"
 #include "ops/edge_width.h"
 #include "ops/foreground_colour.h"
 #include "ops/picture_softness.h"
+#include "ops/refine_params.h"
 #include "ops/snap_to_image.h"
 #include "synth.h"
 
@@ -146,6 +148,19 @@ int main(int argc, char** argv) {
     if (it != sp.props.end())
       for (const auto& c : it->second.s) std::printf(" %s", c.c_str());
     std::printf("\n");
+  }
+
+  // The operations' params are the table's (ops/refine_params.h, shared with the command line).
+  for (int i = 0; i < mr::kRefineParamCount; ++i) {
+    const mr::RefineParamInfo& t = mr::refineParam(i);
+    const bool has = d.params.byName.count(t.id) > 0;
+    CHECK(has);
+    if (!has) continue;
+    const PropSet& pp = d.params.byName[t.id]->props;
+    CHECK(pp.getStr(kOfxPropLabel) == t.label && pp.getStr(kOfxParamPropHint) == t.hint);
+    CHECK(t.isBool ? pp.getInt(kOfxParamPropDefault) == int(t.def)
+                   : pp.getDbl(kOfxParamPropDefault) == t.def && pp.getDbl(kOfxParamPropMin) == t.min &&
+                         pp.getDbl(kOfxParamPropMax) == t.max);
   }
 
   const int W = 960, H = 540;

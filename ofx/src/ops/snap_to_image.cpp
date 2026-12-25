@@ -8,6 +8,8 @@
 #include <thread>
 #include <vector>
 
+#include "ops/threads.h"
+
 namespace mr {
 
 namespace {
@@ -25,7 +27,7 @@ constexpr int kPasses = 2;          // filter passes (decision in snap_to_image.
 template <class F>
 void parallelFor(int n, int minPerThread, F fn) {
   const int t =
-      std::max(1, std::min({int(std::thread::hardware_concurrency()), 32, n / minPerThread}));
+      std::max(1, std::min({hardwareThreads(), 32, n / minPerThread}));
   if (t == 1) {
     fn(0, n);
     return;
