@@ -78,6 +78,9 @@ sudo ./install.sh              # copies the bundle to /usr/OFX/Plugins (macOS: /
 sudo ./install.sh --uninstall  # removes the plugin(s) of this package; other installed plugins stay
 ```
 
+The Linux Matte Refine package also holds `matterefine-run`, the same operations on image sequences without Flame:
+`docs/cli.md`.
+
 Plugins 1-3 appear under **Matte Refine** in Flame, Edge Recipes under **Edge Recipes**. Installing a newer package
 replaces the older version of its own plugin only.
 

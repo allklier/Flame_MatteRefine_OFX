@@ -102,8 +102,6 @@ int componentCount(OFX::PixelComponentEnum c) {
   return c == OFX::ePixelComponentRGBA ? 4 : c == OFX::ePixelComponentRGB ? 3 : 1;
 }
 
-float clamp01(float v) { return v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f; }  // NaN -> 0
-
 // The input matte (decision 4), top-down (OFX rows are bottom-up), clamped to 0-1 (decision 5).
 // rgbIsMatte: a 3-channel image gives its red (the Limit mask); else 1.0 (no alpha).
 std::vector<float> extractMatte(const OFX::Image& src, bool rgbIsMatte = false) {
@@ -114,7 +112,7 @@ std::vector<float> extractMatte(const OFX::Image& src, bool rgbIsMatte = false) 
     const auto* p = static_cast<const float*>(src.getPixelAddress(sb.x1, y));
     float* m = &matte[size_t(sb.y2 - 1 - y) * w];
     for (int x = 0; x < w; ++x, p += sc) {
-      m[x] = clamp01(sc == 1 ? p[0] : sc == 4 ? p[3] : rgbIsMatte ? p[0] : 1.0f);
+      m[x] = clampMatte(sc == 1 ? p[0] : sc == 4 ? p[3] : rgbIsMatte ? p[0] : 1.0f);
     }
   }
   return matte;

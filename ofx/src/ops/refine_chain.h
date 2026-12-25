@@ -10,6 +10,9 @@
 
 namespace mr {
 
+// A matte value as the operations take it: clamped to 0-1 (decision 5), NaN -> 0.
+inline float clampMatte(float v) { return v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f; }
+
 // The enabled operations read the picture (Snap to Image, Edge Colour Unmix, Edge Width's Match Picture).
 bool refineNeedsPicture(const RefineSettings& s);
 
@@ -19,7 +22,7 @@ struct RefineOutput {
   std::string log;           // per enabled operation: settings, time, counts (the plugin's DEBUG line)
 };
 
-// matte: w*h, 0-1 (clamped by the caller, decision 5), row 0 = top; rgb: w*h*3, empty unless
+// matte: w*h, 0-1 (the caller runs clampMatte), row 0 = top; rgb: w*h*3, empty unless
 // refineNeedsPicture(); region: the Limit's weight (w*h, 0-1) or nullptr = no Limit; scale: the render
 // scale, pixel sizes are multiplied by it. The caller checks the picture is scene-linear (decision 24).
 RefineOutput refineChain(const std::vector<float>& matte, const std::vector<float>& rgb, const float* region,

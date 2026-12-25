@@ -40,6 +40,9 @@ option(MR_BUILD_RECIPES "Build the Edge Recipes bundle and its cores" OFF)
 # Plate Tools (decision 43, docs/plate_merge.md): two-plate operations (first: Plate Merge). Needs the
 # Merge core (distance transform, systest host). Off by default.
 option(MR_BUILD_PLATE "Build the Plate Tools bundle (Plate Merge) and its core" OFF)
+# matterefine-run (ofx/cli, docs/cli.md): Matte Refine's command line; needs OpenImageIO 2.5
+# (-DCMAKE_PREFIX_PATH=<conda env>). Off by default.
+option(MR_BUILD_CLI "Build the matterefine-run command line" OFF)
 set(OFX_DIR ${CMAKE_SOURCE_DIR}/third_party/openfx)
 set(BUNDLE_NAME MatteRefine)
 set(BUNDLE_DIR ${CMAKE_BINARY_DIR}/${BUNDLE_NAME}.ofx.bundle)
@@ -243,4 +246,7 @@ if(MR_BUILD_RECIPES)
     message(FATAL_ERROR "MR_BUILD_RECIPES needs MR_BUILD_ML=ON and MR_BUILD_MERGE=ON")
   endif()
   add_subdirectory(ofx/recipes)
+endif()
+if(MR_BUILD_CLI)
+  add_subdirectory(ofx/cli)
 endif()
