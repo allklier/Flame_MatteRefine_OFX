@@ -214,7 +214,7 @@ int main(int argc, char** argv) {
   double vc[3];
   inst->getRGB("veilColour", vc);
   CHECK(std::fabs(vc[0] - 0.6) < 1e-9 && std::fabs(vc[2] - 0.72) < 1e-9);
-  CHECK(inst->getString("version").find("0.1.0") == 0 && inst->getString("nodeId").size() == 8);
+  CHECK(inst->getString("version").find("0.2.0") == 0 && inst->getString("nodeId").size() == 8);
 
   // 1. Default (Amount 0): the picture bit for bit, alpha = source alpha.
   Rendered r = inst->render(0);

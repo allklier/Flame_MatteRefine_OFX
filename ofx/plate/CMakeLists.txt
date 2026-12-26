@@ -21,7 +21,7 @@ add_test(NAME deveil_scenes COMMAND test_deveil scenes)
 
 # The plugin (as Matte Merge: C++14, only the two OFX entry points, libstdc++ dynamic): bundle
 # PlateTools.ofx.bundle, its own version; one effect per factory (Plate Merge, De-veil; root decision 43).
-set(PT_VERSION "0.1.0")
+set(PT_VERSION "0.2.0")
 string(REPLACE "." ";" PT_VERSION_PARTS "${PT_VERSION}")
 list(GET PT_VERSION_PARTS 0 PT_VERSION_MAJOR)
 list(GET PT_VERSION_PARTS 1 PT_VERSION_MINOR)

@@ -206,7 +206,7 @@ int main(int argc, char** argv) {
   CHECK(inst->getInt("view") == pm::kViewResult && inst->getInt("matteOut") == pm::kMatteSwap &&
         inst->getInt("mode") == 0 && inst->getInt("levelMatch") == 1);
   CHECK(inst->getDouble("growPx") == 8.0 && inst->getDouble("featherPx") == 8.0);
-  CHECK(inst->getString("version").find("0.1.0") == 0);
+  CHECK(inst->getString("version").find("0.2.0") == 0);
   CHECK(inst->getString("nodeId").size() == 8);
 
   // 1. Default render = mergePlates() bit for bit: RGB = result, alpha = swap matte; footer = info line.

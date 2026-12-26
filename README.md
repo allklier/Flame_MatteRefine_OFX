@@ -7,10 +7,12 @@ matte: they keep a good matte and fix its defects. Three nodes, all under *Matte
   Enable switch; they run in a fixed order. No processing step, no cache.
 - **Matte Refine ML**: operations driven by machine-learning models (NVIDIA GPU, Rocky Linux
   only), also rendered live, frame by frame.
+  Both can take an optional **Limit** mask: every operation then acts only inside it. Edge Width has a
+  **Match Picture** option for focus pulls (USERGUIDE.md).
 - **Matte Merge**: takes a matte with poor edge detail and a second matte with better detail (hair, fur) and
   merges the detail into the first, aligned to the picture. CPU only, real time (Rocky Linux and macOS).
 
-**Plate Tools** (0.1.0) is a separate bundle for work on plates rather than mattes. Its first effect, **Plate Merge**, merges two aligned
+**Plate Tools** (0.2.0) is a separate bundle for work on plates rather than mattes. Its first effect, **Plate Merge**, merges two aligned
 plates of the same camera (different takes, a person moving in each) using one tight matte per person, so that no pixel of the
 person in the lower plate peeks out from under the other. CPU only; Linux and macOS; user guide section 8.
 Its second effect, **De-veil** (not yet tried in Flame), removes a uniform haze from a foreground inside a mask, so keyed

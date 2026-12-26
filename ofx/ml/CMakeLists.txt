@@ -35,7 +35,7 @@ target_link_libraries(mr_ml_ort PUBLIC mr_ml_core mr_ml_support ${ORT_LIB} ${CMA
 target_compile_options(mr_ml_ort PRIVATE -Wall -Wextra -fvisibility=hidden)
 set_target_properties(mr_ml_ort PROPERTIES CXX_STANDARD 17)
 
-set(MRML_VERSION "0.2.0")
+set(MRML_VERSION "0.3.0")
 string(REPLACE "." ";" MRML_VERSION_PARTS "${MRML_VERSION}")
 list(GET MRML_VERSION_PARTS 0 MRML_VERSION_MAJOR)
 list(GET MRML_VERSION_PARTS 1 MRML_VERSION_MINOR)
