@@ -174,7 +174,7 @@ int main(int argc, char** argv) {
   }
   CHECK(host.pluginCount() == 2);  // Plate Merge, De-veil (deveil_systest drives the second)
   CHECK(std::strcmp(host.plugin()->pluginIdentifier, "com.janklier.platemerge") == 0);
-  CHECK(host.plugin()->pluginVersionMajor == 0 && host.plugin()->pluginVersionMinor == 1);
+  CHECK(host.plugin()->pluginVersionMajor == 0 && host.plugin()->pluginVersionMinor == 2);
   CHECK(host.describe() == kOfxStatOK);
   Effect& d = host.descriptor();
   CHECK(d.props.getStr(kOfxPropLabel) == "Plate Merge");
