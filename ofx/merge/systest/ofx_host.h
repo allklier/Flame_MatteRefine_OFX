@@ -56,6 +56,7 @@ struct Param {
   int iv = 0;
   double dv = 0.0;
   std::string sv;
+  double rgb[3] = {0, 0, 0};  // kOfxParamTypeRGB (Plate Tools De-veil)
   Instance* owner = nullptr;  // null for descriptor params
 };
 
@@ -122,11 +123,13 @@ class Instance {
   void setBool(const std::string& name, bool v) { setInt(name, v ? 1 : 0); }
   void setDouble(const std::string& name, double v);
   void setString(const std::string& name, const std::string& v);
+  void setRGB(const std::string& name, double r, double g, double b);
   void press(const std::string& name);  // a push button
 
   int getInt(const std::string& name);
   double getDouble(const std::string& name);
   std::string getString(const std::string& name);
+  void getRGB(const std::string& name, double out[3]);
   bool enabled(const std::string& name);
   bool has(const std::string& name) const { return effect_.params.byName.count(name) > 0; }
 

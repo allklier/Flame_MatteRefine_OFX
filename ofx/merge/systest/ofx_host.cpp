@@ -221,6 +221,8 @@ OfxStatus getValue(Param* p, va_list ap) {
     *va_arg(ap, double*) = p->dv;
   } else if (p->type == kOfxParamTypeString) {
     *va_arg(ap, const char**) = p->sv.c_str();
+  } else if (p->type == kOfxParamTypeRGB) {
+    for (int c = 0; c < 3; ++c) *va_arg(ap, double*) = p->rgb[c];
   } else {
     return kOfxStatErrUnsupported;
   }
@@ -249,6 +251,14 @@ OfxStatus setValue(Param* p, va_list ap) {
   int iv = 0;
   double dv = 0.0;
   std::string sv;
+  if (p->type == kOfxParamTypeRGB) {  // plugin-set RGB: applied at once (no background queue needed so far)
+    {
+      std::lock_guard<std::mutex> lock(gValueMutex);
+      for (int c = 0; c < 3; ++c) p->rgb[c] = va_arg(ap, double);
+    }
+    if (p->owner) p->owner->onPluginSetValue(*p);
+    return kOfxStatOK;
+  }
   if (isIntLike(p->type)) iv = va_arg(ap, int);
   else if (p->type == kOfxParamTypeDouble) dv = va_arg(ap, double);
   else if (p->type == kOfxParamTypeString) { const char* s = va_arg(ap, const char*); sv = s ? s : ""; }
@@ -649,6 +659,8 @@ Instance::Instance(Host& host, Effect& d, int w, int h, int frames, Feeds feeds,
     if (isIntLike(p->type)) p->iv = dp->props.getInt(kOfxParamPropDefault);
     else if (p->type == kOfxParamTypeDouble) p->dv = dp->props.getDbl(kOfxParamPropDefault);
     else if (p->type == kOfxParamTypeString) p->sv = dp->props.getStr(kOfxParamPropDefault);
+    else if (p->type == kOfxParamTypeRGB)
+      for (int c = 0; c < 3; ++c) p->rgb[c] = dp->props.getDbl(kOfxParamPropDefault, c);
     effect_.params.byName[p->name] = p.get();
     effect_.params.list.push_back(std::move(p));
   }
@@ -794,6 +806,21 @@ void Instance::press(const std::string& name) {
 int Instance::getInt(const std::string& name) {
   std::lock_guard<std::mutex> lock(gValueMutex);
   return param(name).iv;
+}
+void Instance::setRGB(const std::string& name, double r, double g, double b) {
+  pumpUi();
+  Param& p = param(name);
+  {
+    std::lock_guard<std::mutex> lock(gValueMutex);
+    p.rgb[0] = r;
+    p.rgb[1] = g;
+    p.rgb[2] = b;
+  }
+  changed(name, kOfxChangeUserEdited);
+}
+void Instance::getRGB(const std::string& name, double out[3]) {
+  std::lock_guard<std::mutex> lock(gValueMutex);
+  for (int c = 0; c < 3; ++c) out[c] = param(name).rgb[c];
 }
 double Instance::getDouble(const std::string& name) {
   std::lock_guard<std::mutex> lock(gValueMutex);

@@ -13,6 +13,8 @@ matte: they keep a good matte and fix its defects. Three nodes, all under *Matte
 **Plate Tools** (0.1.0) is a separate bundle for work on plates rather than mattes. Its first effect, **Plate Merge**, merges two aligned
 plates of the same camera (different takes, a person moving in each) using one tight matte per person, so that no pixel of the
 person in the lower plate peeks out from under the other. CPU only; Linux and macOS; user guide section 8.
+Its second effect, **De-veil** (not yet tried in Flame), removes a uniform haze from a foreground inside a mask, so keyed
+objects that carry an old hazy background's veil match a new, darker background. User guide section 9.
 
 A further plugin, **Edge Recipes** (0.1.0, **experimental, source only: no package, not for use yet**), runs several of these
 methods in a fixed order for one common problem. The first recipe is **Hair Locks** (USERGUIDE.md, section 7).

@@ -1,0 +1,52 @@
+FLAME TEST FOR DE-VEIL (Plate Tools bundle, second effect, prototype)
+=====================================================================
+Written 2026-12-16. About 30 minutes. Nothing here has been seen in Flame yet: every item is a first look.
+Design: docs/deveil.md (root decision 43).
+
+WHAT THIS TESTS
+  De-veil: removes a uniform haze (veil) from the picture inside a Region mask: clear = (picture - Amount x Veil) /
+  (1 - Amount). Checked here: the effect list, the sockets, colour (the main unknown), each View and control, footers,
+  proxy, speed.
+
+SETUP (assistant builds on the Rocky 9 build machine; you do the sudo + restart)
+  1. sudo ln -s <build folder>/PlateTools.ofx.bundle /usr/OFX/Plugins/   (the assistant gives the folder). Restart Flame.
+  2. Group "Matte Refine" should now list TWO Plate Tools effects: "Plate Merge" and "De-veil". Note what Flame shows.
+  3. The De-veil node: one tab, three columns:
+       De-veil (View, Picture Colour, Version) · Veil (Amount, Auto Amount, Veil From, Veil Colour) ·
+       Support (Debug Logging, Collect Logs)
+     Note cut labels, how the Veil Colour (RGB) control looks, whether it fits the column.
+  4. Debug Logging on: one DEBUG line per render in ~/.cache/matte-refine/logs/matte-refine.log ("node=dv:<id>").
+
+FOOTAGE (synthetic or cleared stock only for the first look; no client plates in screenshots or logs sent out)
+  P = a plate with a hazy distance and a foreground object in front of it (trees, a building); scene-linear or log.
+  R = a soft roto or key of the foreground object (the Region).
+  S = optional: a small roto over pure haze or sky (Veil Ref).
+
+CONNECT
+  P -> front (red). Then WRITE DOWN the remaining sockets: expected the source alpha (blue), then "Region" (blue),
+  then "Veil Ref" (blue). R -> Region.
+
+TESTS
+  1. Version label "0.1.0 (<git>)"; log has "load (describe): De-veil".
+  2. Defaults: Amount 0 -> output identical to P (difference blend: black). Footer "Veil ... (Auto), Amount 0.00, ...".
+  3. COLOUR (important): Picture Colour Auto. In the log find "colour: clip preferences ... requested scene_linear" and
+     "colour: picture colourspace reported ...". With Amount 0, compare the output with P where Region is 0: must be
+     identical (no brightness / curve change in the comp). Note the output's colourspace tag. Repeat with Bypass, with
+     Region connected and disconnected.
+  4. Amount: raise slowly; inside the Region the object gets deeper and more saturated, outside nothing changes
+     (difference blend against P: black outside R).
+  5. View Floored: white where Amount is too high for the pixel (shadows held at 0). Footer "Floored: N px".
+     Highlights must NOT clip: a bright pixel inside the Region gets brighter, never flattened at 1.
+  6. Veil From: Auto (footer shows the veil colour found; it should be the haze / sky colour), Veil Ref with S connected,
+     Veil Ref with nothing connected (footer asks for it, picture passes through), Colour with the Veil Colour picker.
+  7. Auto Amount on: footer "Auto Amount 0.xx"; scrub a few frames: does it stay steady? Is the result close to a
+     hand-set Amount?
+  8. View Region: the Region mask in white (whole frame white with nothing connected).
+  9. Output alpha = the front's source alpha (unchanged).
+  10. Proxy: the result should look the same at proxy.
+  11. Speed at UHD (log "render ... ms"); Batch Render of a few frames.
+  12. Collect Logs writes ~/matte-refine-support-<time>.tar.gz.
+
+REPORT
+  Effect list (2), sockets as seen, colour result (3), the Veil Colour widget, anything that looks wrong, and the DEBUG
+  line of one frame.

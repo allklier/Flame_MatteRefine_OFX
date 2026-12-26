@@ -172,7 +172,7 @@ int main(int argc, char** argv) {
     std::printf("FAIL load: %s\n", host.loadError().c_str());
     return 1;
   }
-  CHECK(host.pluginCount() == 1);
+  CHECK(host.pluginCount() == 2);  // Plate Merge, De-veil (deveil_systest drives the second)
   CHECK(std::strcmp(host.plugin()->pluginIdentifier, "com.janklier.platemerge") == 0);
   CHECK(host.plugin()->pluginVersionMajor == 0 && host.plugin()->pluginVersionMinor == 1);
   CHECK(host.describe() == kOfxStatOK);

@@ -16,6 +16,7 @@ anything else, and fixes its defects. It does not pull a new matte from the pict
 6. [Matte Merge: combining two mattes](#6-matte-merge-combining-two-mattes)
 7. [Edge Recipes: Hair Locks](#7-edge-recipes-hair-locks)
 8. [Plate Merge: two takes into one plate](#8-plate-merge-two-takes-into-one-plate)
+9. [De-veil: removing haze from a foreground](#9-de-veil-removing-haze-from-a-foreground)
 
 About the pictures: every before / after image in this guide was made from the synthetic test
 scenes (section 4) with the plugins' own code. The settings are given under each image. Mattes
@@ -1020,4 +1021,29 @@ a window) are not covered by Grow: add them to the matte, or, when they must sta
 exposure or light difference between the takes leaves no seam. View **Ring** shows the pixels it compares and **Plate B
 Matched** the corrected plate B; the footer gives the correction in stops. Turn it off for log or video-encoded plates.
 Outside the swap the output is plate A, bit for bit.
+
+---
+
+## 9. De-veil: removing haze from a foreground
+
+**De-veil** (bundle Plate Tools, group Matte Refine; first version, not yet tried in Flame) removes a uniform haze from the
+picture inside a mask. Typical case: trees keyed in front of a hazy distant exterior carry the old haze in their shadows, so
+after the background is replaced with darker hills they look pale. De-veil takes the picture as (1 - Amount) x clear picture
++ Amount x Veil Colour and solves for the clear picture.
+
+**Connect:** the ORIGINAL plate (with its hazy background still in it) to the front socket; a soft roto or key of the
+foreground to **Region** (nothing connected = the whole frame); optionally a small roto over pure haze or sky to **Veil
+Ref**. The image output is the de-veiled picture; outside the Region it is the input, bit for bit. The matte output is the
+front's alpha, unchanged.
+
+**Veil From** picks the haze colour: **Auto** finds the brightest haze in the frame (dark-channel method), **Veil Ref** takes
+the mean colour under the Veil Ref mask (use it when Auto picks a bright wall or a cloud), **Colour** uses **Veil Colour**.
+**Amount** (0 = nothing removed) sets how much haze to remove; the option **Auto Amount** estimates it per frame from the
+darkest shadows in the Region (it needs some deep shadow there; the footer shows the value).
+
+Nothing is clipped at the top: bright pixels get brighter, as the maths says. A pixel darker than the haze can explain (Amount
+too high for it) is held at 0; View **Floored** shows those pixels and the footer counts them: back off Amount when they form
+patches. **Picture Colour** Auto asks Flame for a scene-linear picture (the maths is only right in linear light); Bypass takes
+the picture as it arrives, which must then already be linear. One haze and one amount per node: for near and far objects use
+two nodes with two Regions.
 

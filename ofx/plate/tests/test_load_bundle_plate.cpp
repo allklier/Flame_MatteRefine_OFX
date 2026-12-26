@@ -23,13 +23,19 @@ int main(int argc, char** argv) {
     return 1;
   }
   const int n = count();
-  OfxPlugin* p = n > 0 ? get(0) : nullptr;
-  if (n != 1 || !p || std::strcmp(p->pluginIdentifier, "com.janklier.platemerge") != 0 ||
-      std::strcmp(p->pluginApi, kOfxImageEffectPluginApi) != 0) {
+  const char* const ids[] = {"com.janklier.platemerge", "com.janklier.deveil"};  // one factory per effect
+  if (n != 2) {
     std::fprintf(stderr, "unexpected plugin table (n=%d)\n", n);
     return 1;
   }
-  std::printf("test_load_bundle_plate: %s api=%s v%u.%u loaded OK\n", p->pluginIdentifier, p->pluginApi,
-              p->pluginVersionMajor, p->pluginVersionMinor);
+  for (int i = 0; i < n; ++i) {
+    OfxPlugin* p = get(i);
+    if (!p || std::strcmp(p->pluginIdentifier, ids[i]) != 0 || std::strcmp(p->pluginApi, kOfxImageEffectPluginApi) != 0) {
+      std::fprintf(stderr, "unexpected plugin %d\n", i);
+      return 1;
+    }
+    std::printf("test_load_bundle_plate: %s api=%s v%u.%u loaded OK\n", p->pluginIdentifier, p->pluginApi,
+                p->pluginVersionMajor, p->pluginVersionMinor);
+  }
   return 0;
 }

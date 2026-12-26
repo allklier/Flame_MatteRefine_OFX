@@ -1,7 +1,7 @@
 # Plate Tools (docs/plate_merge.md, root decision 43): only with -DMR_BUILD_PLATE=ON (needs MR_BUILD_MERGE
 # for its distance transform and the systest host). Classical, no model: the core (pure C++14, no OFX),
-# its synthetic-scene tests, then the plugin bundle PlateTools.ofx.bundle (first effect: Plate Merge).
-add_library(mr_plate_core STATIC src/plate_merge.cpp)
+# its synthetic-scene tests, then the plugin bundle PlateTools.ofx.bundle (effects: Plate Merge, De-veil).
+add_library(mr_plate_core STATIC src/plate_merge.cpp src/deveil.cpp)
 target_include_directories(mr_plate_core PUBLIC src)
 target_link_libraries(mr_plate_core PUBLIC mr_merge_core mr_ops)
 target_compile_options(mr_plate_core PRIVATE -Wall -Wextra -fvisibility=hidden)
@@ -11,9 +11,16 @@ target_link_libraries(test_plate_merge PRIVATE mr_plate_core)
 add_test(NAME plate_core COMMAND test_plate_merge smoke)
 set_tests_properties(plate_core PROPERTIES LABELS smoke)
 add_test(NAME plate_scenes COMMAND test_plate_merge scenes)
+# De-veil (docs/deveil.md): known answers, identity, outside-region hash, clamp policy (smoke); synthetic veil
+# scenes and the UHD timing (scenes).
+add_executable(test_deveil tests/test_deveil.cpp)
+target_link_libraries(test_deveil PRIVATE mr_plate_core)
+add_test(NAME deveil_core COMMAND test_deveil smoke)
+set_tests_properties(deveil_core PROPERTIES LABELS smoke)
+add_test(NAME deveil_scenes COMMAND test_deveil scenes)
 
 # The plugin (as Matte Merge: C++14, only the two OFX entry points, libstdc++ dynamic): bundle
-# PlateTools.ofx.bundle, its own version; one effect per factory (Plate Merge first, root decision 43).
+# PlateTools.ofx.bundle, its own version; one effect per factory (Plate Merge, De-veil; root decision 43).
 set(PT_VERSION "0.1.0")
 string(REPLACE "." ";" PT_VERSION_PARTS "${PT_VERSION}")
 list(GET PT_VERSION_PARTS 0 PT_VERSION_MAJOR)
@@ -21,7 +28,7 @@ list(GET PT_VERSION_PARTS 1 PT_VERSION_MINOR)
 set(PT_BUNDLE_DIR ${CMAKE_BINARY_DIR}/PlateTools.ofx.bundle)
 
 # Plugin logic without OFX types (param mapping, footers, colourspace answer): unit-tested.
-add_library(mr_plate_ui STATIC src/plate_ui.cpp)
+add_library(mr_plate_ui STATIC src/plate_ui.cpp src/deveil_ui.cpp)
 target_include_directories(mr_plate_ui PUBLIC src PRIVATE ${OFX_DIR}/include)
 target_link_libraries(mr_plate_ui PUBLIC mr_plate_core)
 target_compile_options(mr_plate_ui PRIVATE -Wall -Wextra -fvisibility=hidden)
@@ -65,6 +72,11 @@ target_include_directories(test_plate_ui PRIVATE ${OFX_DIR}/include)
 target_link_libraries(test_plate_ui PRIVATE mr_plate_ui)
 add_test(NAME plate_ui COMMAND test_plate_ui)
 set_tests_properties(plate_ui PROPERTIES LABELS smoke)
+add_executable(test_deveil_ui tests/test_deveil_ui.cpp)
+target_include_directories(test_deveil_ui PRIVATE ${OFX_DIR}/include)
+target_link_libraries(test_deveil_ui PRIVATE mr_plate_ui)
+add_test(NAME deveil_ui COMMAND test_deveil_ui)
+set_tests_properties(deveil_ui PROPERTIES LABELS smoke)
 add_executable(test_load_bundle_plate tests/test_load_bundle_plate.cpp)
 target_include_directories(test_load_bundle_plate PRIVATE ${OFX_DIR}/include)
 target_link_libraries(test_load_bundle_plate PRIVATE ${CMAKE_DL_LIBS})
@@ -84,3 +96,11 @@ add_dependencies(plate_systest PlateTools)
 add_test(NAME plate_systest COMMAND plate_systest ${PT_BUNDLE_DIR}/Contents/${MR_ARCH_DIR}/PlateTools.ofx
   ${CMAKE_CURRENT_BINARY_DIR}/systest_home)
 set_tests_properties(plate_systest PROPERTIES TIMEOUT 300)
+# De-veil, the bundle's second effect, in the same host (plugin index 1): render equals deveilFrame() called directly.
+add_executable(deveil_systest systest/deveil_systest.cpp ${CMAKE_SOURCE_DIR}/ofx/merge/systest/ofx_host.cpp)
+target_include_directories(deveil_systest PRIVATE ${CMAKE_SOURCE_DIR}/ofx/merge/systest ${OFX_DIR}/include)
+target_link_libraries(deveil_systest PRIVATE mr_plate_ui ${CMAKE_DL_LIBS} Threads::Threads)
+add_dependencies(deveil_systest PlateTools)
+add_test(NAME deveil_systest COMMAND deveil_systest ${PT_BUNDLE_DIR}/Contents/${MR_ARCH_DIR}/PlateTools.ofx
+  ${CMAKE_CURRENT_BINARY_DIR}/deveil_systest_home)
+set_tests_properties(deveil_systest PROPERTIES TIMEOUT 300)
