@@ -101,7 +101,7 @@ target_link_libraries(MatteRefineML PRIVATE ofx_support mr_ml_chain mr_ml_smart_
   mr_ml_support ${CMAKE_DL_LIBS})
 add_dependencies(MatteRefineML mr_ml_runner)
 target_include_directories(MatteRefineML PRIVATE ${OFX_DIR}/Support/Library)
-# MR_VERSION: env_info's "plugin: Matte Refine <MR_VERSION>" line reads "Matte Refine ML 0.1.0".
+# MR_VERSION: env_info's "plugin: Matte Refine <MR_VERSION>" line reads "Matte Refine ML <MRML_VERSION>".
 target_compile_definitions(MatteRefineML PRIVATE MRML_VERSION="${MRML_VERSION}" MR_GIT="${MR_GIT}"
   MR_VERSION="ML ${MRML_VERSION}"
   MRML_VERSION_MAJOR=${MRML_VERSION_MAJOR} MRML_VERSION_MINOR=${MRML_VERSION_MINOR})

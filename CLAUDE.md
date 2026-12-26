@@ -20,7 +20,7 @@ Tags: **DECIDED** (maintainer approved), **PROPOSED** (recommended, not yet appr
 | `ofx/CLAUDE.md` | the plugin layer: inputs, colour and views, render rules, platforms, Flame host behaviour, layout, logging and support |
 | `ofx/src/ops/CLAUDE.md` | the operations and their shared code: algorithms, params, measurements, synthetic mattes |
 | `ofx/merge/CLAUDE.md` | Matte Merge, the third plugin: picture + base matte (or trimap) + detail matte in, one combined matte out; core and plugin built (0.1.0), Flame test pending |
-| `ofx/ml/CLAUDE.md` | Matte Refine ML, the second plugin: scope, plan, runtime, licences, risks; benchmark data in `ofx/ml/PHASE0_RESULTS.md`, licences in `ofx/ml/LICENCES.md`, packaging in `ofx/ml/PACKAGING.md` (plugin built, 0.1.0 dev) |
+| `ofx/ml/CLAUDE.md` | Matte Refine ML, the second plugin: scope, plan, runtime, licences, risks; benchmark data in `ofx/ml/PHASE0_RESULTS.md`, licences in `ofx/ml/LICENCES.md`, packaging in `ofx/ml/PACKAGING.md` (plugin built, 0.3.0, released in v0.7.0) |
 
 Claude Code loads a nested `CLAUDE.md` when you work in its folder; this root file is always read,
 so keep it short and put detail where it belongs.
@@ -231,7 +231,7 @@ vendored copy) plus the two 1.5.1 colour headers (23, `VENDORED.txt`).
   limit: faint real matte on a hallucination's rim that both neighbours lack is removed too. Real-clip run in Flame: Jump
   Repair repaired exactly one blob (1045) at the default Min Size 0.0125 % (295 px at 2048x1152 vs about 30 px on the 424x562
   crop: Min Size as a share of frame area changes meaning with frame size; 1013's 62 px is below it; a pixel-based Min Size is a
-  possible later change). OPEN: bump MRML_VERSION at release; Flame test sheet `ofx/ml/package/JUMP_REPAIR_TEST.txt` partly done. Motivation: a Silhouette-pulled matte
+  possible later change). DONE: MRML_VERSION bumped (0.2.0 in v0.5.0, 0.3.0 in v0.7.0); Flame test sheet `ofx/ml/package/JUMP_REPAIR_TEST.txt` partly done. Motivation: a Silhouette-pulled matte
   had one-frame hallucinated blobs (24 of 97 frames flagged).
 - **41. DECIDED (user, 2026-11-12; name provisional): a fourth plugin, "Edge Recipes".** Why: the order of operations differs per
   recipe, Flame's OFX interface is more restrictive than a node graph with a data pipe (the ComfyUI planner-node pattern worked
@@ -341,7 +341,7 @@ vendored copy) plus the two 1.5.1 colour headers (23, `VENDORED.txt`).
   effect (41's verified pattern): further two-plate / clean-plate effects join it without a new install. Scope: an
   EXCEPTION to 17 (no matte is made or changed, but the node composites pictures, beyond matte refinement); passes 42
   (recurring, costly by hand). CMake `MR_BUILD_PLATE` (default OFF, needs `MR_BUILD_MERGE`), id `com.janklier.platemerge`,
-  `PT_VERSION` 0.1.0. Design, numbers, limits and the UNVERIFIED Flame items (socket layout of a non-mask RGBA clip, the
+  `PT_VERSION` 0.1.0 (0.2.0 with De-veil). Design, numbers, limits and the UNVERIFIED Flame items (socket layout of a non-mask RGBA clip, the
   colour conversion once a second clip is connected): `docs/plate_merge.md`; Flame sheet `ofx/plate/package/PLATE_MERGE_TEST.txt`.
 - **44. DECIDED (user, request 2026-12-16, go confirmed in this window; BUILT 2026-12-25, merged to main; not tried in Flame): Limit input.** A production test on a
   soft exterior key showed every op acting on the whole frame and moving good straight edges or erasing thin hold-outs. Both
@@ -380,8 +380,7 @@ vendored copy) plus the two 1.5.1 colour headers (23, `VENDORED.txt`).
   partial files, `PROGRESS` lines, a JSON record last, exit codes 0/1/2 usage/3 input/4 would overwrite/5, never overwrites without
   `--overwrite`, no dependence on home or cwd. Headless differences: unmix needs `--picture-colour linear`, scale 1 unless `--scale`, matte
   channel A else Y, a Limit of another size is exit 3, no View. Unverified: real footage, network file systems, `package_release.sh` end
-  to end (needs `OIIO_ENV`), Mac. Plugin ML / Edge Recipes may follow. Docs: `docs/cli.md`. Open: version bump (Matte Refine 0.5.0
-  suggested; the binary still reports 0.4.0), Flame retest of plugin 1 (its params and chain now go through the shared code).
+  to end (needs `OIIO_ENV`), Mac. Plugin ML / Edge Recipes may follow. Docs: `docs/cli.md`. Versions: Matte Refine 0.5.0, ML 0.3.0, Plate Tools 0.2.0 (release v0.7.0). Open: Flame retest of plugin 1 (its params and chain now go through the shared code).
 - **19. DECIDED (user, 2026-10-22): UI = one node, two tabs, one operation per column.** An op =
   Enable + at most 4 controls, off by default; paired ops share a column. Tab 1 "Fill & Core":
   Matte (View, Version) · Clean & Crush · Fill Holes · Fill Holes Edges · Solid Core · Support

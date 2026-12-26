@@ -39,7 +39,7 @@ add_library(PlateTools MODULE src/plugin_plate.cpp
   ${CMAKE_SOURCE_DIR}/ofx/src/ocio_encoding.cpp ${CMAKE_SOURCE_DIR}/${MR_PLATFORM_SOURCES})
 target_link_libraries(PlateTools PRIVATE ofx_support mr_plate_ui mr_plate_core mr_merge_core mr_ops Threads::Threads)
 target_include_directories(PlateTools PRIVATE ${CMAKE_SOURCE_DIR}/ofx/src ${OFX_DIR}/Support/Library)
-# MR_VERSION: env_info's "plugin: Matte Refine <MR_VERSION>" line reads "Matte Refine Plate Tools 0.1.0".
+# MR_VERSION: env_info's "plugin: Matte Refine <MR_VERSION>" line reads "Matte Refine Plate Tools <PT_VERSION>".
 target_compile_definitions(PlateTools PRIVATE PT_VERSION="${PT_VERSION}" MR_GIT="${MR_GIT}"
   MR_VERSION="Plate Tools ${PT_VERSION}" PT_VERSION_MAJOR=${PT_VERSION_MAJOR} PT_VERSION_MINOR=${PT_VERSION_MINOR})
 target_compile_options(PlateTools PRIVATE -Wall -Wextra -Wno-deprecated-declarations -Wno-deprecated

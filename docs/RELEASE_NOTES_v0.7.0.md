@@ -6,7 +6,7 @@
 | **Matte Refine ML** | 0.3.0 | Rocky Linux 9 (NVIDIA GPU). |
 | **Plate Tools** | 0.2.0 | Rocky Linux 9, macOS 15+ (Apple Silicon). |
 
-Matte Merge (0.1.0) and Edge Recipes (0.1.0, experimental, source only) are unchanged and not re-released; the earlier Matte Merge package stays
+Matte Merge (0.1.0, its Mac package is not rebuilt for this release) and Edge Recipes (0.1.0, experimental, source only) are unchanged and not re-released; the earlier Matte Merge package stays
 current.
 
 ## What is new

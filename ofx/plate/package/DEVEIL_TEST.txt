@@ -27,7 +27,7 @@ CONNECT
   then "Veil Ref" (blue). R -> Region.
 
 TESTS
-  1. Version label "0.1.0 (<git>)"; log has "load (describe): De-veil".
+  1. Version label "0.2.0 (<git>)"; log has "load (describe): De-veil".
   2. Defaults: Amount 0 -> output identical to P (difference blend: black). Footer "Veil ... (Auto), Amount 0.00, ...".
   3. COLOUR (important): Picture Colour Auto. In the log find "colour: clip preferences ... requested scene_linear" and
      "colour: picture colourspace reported ...". With Amount 0, compare the output with P where Region is 0: must be

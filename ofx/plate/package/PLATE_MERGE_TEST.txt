@@ -1,4 +1,4 @@
-FLAME TEST FOR PLATE MERGE 0.1.0 (Plate Tools bundle, prototype)
+FLAME TEST FOR PLATE MERGE (Plate Tools bundle, 0.2.0)
 ==================================================================
 Written 2026-11-27. About 30 minutes. Nothing here has been seen in Flame yet: every item is a first look.
 Design: docs/plate_merge.md (root decision 43).
@@ -27,7 +27,7 @@ CONNECT
   B -> Plate B's front, mB -> Plate B's matte, K -> Keep A (later).
 
 TESTS
-  1. Version label "0.1.0 (<git>)"; log has "==== Plate Tools 0.1.0 (<git>) load (describe): Plate Merge ====".
+  1. Version label "0.2.0 (<git>)"; log has "==== Plate Tools 0.2.0 (<git>) load (describe): Plate Merge ====".
   2. Sockets: count, colours, labels, order. Does mB arrive? (View Swap Matte must show B's person in white; if only
      A's person shows, B's matte does not arrive in Plate B's alpha: note it, it decides the socket design.)
   3. Footers, one at a time:
