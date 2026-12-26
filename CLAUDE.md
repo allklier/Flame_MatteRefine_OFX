@@ -28,7 +28,7 @@ Code comments cite sections by title ("Plugin 1 operations", "Flame host behavio
 support", "Synthetic mattes"): grep the three files for the title.
 
 **Decision index** (numbers are stable; in `ofx/CLAUDE.md`: 4, 5, 6, 11, 13, 22, 23, 24, 25; in
-`ofx/src/ops/CLAUDE.md`: 7-10, 12, 15, 16, 20, 21, 26; in `ofx/ml/CLAUDE.md`: 29-36; in this file: 1, 2, 3, 14, 17, 18, 19, 27, 28, 37, 38, 43):
+`ofx/src/ops/CLAUDE.md`: 7-10, 12, 15, 16, 20, 21, 26; in `ofx/ml/CLAUDE.md`: 29-36; in this file: 1, 2, 3, 14, 17, 18, 19, 27, 28, 37, 38, 43-47):
 
 | # | Decision | In |
 |---|---|---|
@@ -60,6 +60,10 @@ support", "Synthetic mattes"): grep the three files for the title.
 | 42 | scope filter: build for COMMON problems where manual roto is costly; leave rare edge cases to manual roto | root |
 | 41 | fourth plugin "Edge Recipes": modular functions inside one plugin, a planner orders them per recipe, shared evidence | root |
 | 43 | Plate Tools bundle, first effect Plate Merge (two aligned takes + two mattes -> one plate); scoped exception to 17 (ACCEPTED 2026-11-27, released as v0.6.0) | root |
+| 44 | Limit: optional mask input on Matte Refine and Matte Refine ML; every op acts only inside it, bit-identical outside (BUILT, not tried in Flame) | root |
+| 45 | Match Picture Softness: Edge Width option that takes each edge's width from the picture's edge softness, with a confidence fallback (BUILT, synthetic only) | root |
+| 46 | De-veil: second Plate Tools effect, classical haze removal inside a mask, scene-linear (BUILT, not tried in Flame) | root |
+| 47 | `matterefine-run`: headless command line for plugin 1; one shared parameter table + chain for node and CLI; OpenImageIO from a conda env (BUILT, Rocky + flame-host run done on synthetic data) | root |
 | 36 | ML feature plan: B2 as a model choice, slow behind a Quality switch, BiRefNet 24 GB rule, B3 before B4 | ml |
 | 35 | Matte Refine ML is a filter (picture on the front, matte in its alpha); supersedes 22 for ML only | ml |
 | 34 | ML picture colour = Auto (Flame converts to Rec.709 display) / Bypass; no colour maths in the plugin | ml |
@@ -339,6 +343,45 @@ vendored copy) plus the two 1.5.1 colour headers (23, `VENDORED.txt`).
   (recurring, costly by hand). CMake `MR_BUILD_PLATE` (default OFF, needs `MR_BUILD_MERGE`), id `com.janklier.platemerge`,
   `PT_VERSION` 0.1.0. Design, numbers, limits and the UNVERIFIED Flame items (socket layout of a non-mask RGBA clip, the
   colour conversion once a second clip is connected): `docs/plate_merge.md`; Flame sheet `ofx/plate/package/PLATE_MERGE_TEST.txt`.
+- **44. DECIDED (user, request 2026-12-16, go confirmed in this window; BUILT 2026-12-25, merged to main; not tried in Flame): Limit input.** A production test on a
+  soft exterior key showed every op acting on the whole frame and moving good straight edges or erasing thin hold-outs. Both
+  plugins get an optional mask clip `Limit` (never rename the id; Alpha/RGBA/RGB, isMask, declared like Matte Merge's FocusRegion).
+  Rule per operation, not once at the end: out = in + w (op - in), w clamped 0-1, NaN = 0, so later ops never see changes made outside
+  the region and ML steps can skip work (Edge Refine multiplies its blend weight by w and skips tiles whose unknown pixels are all
+  at w = 0; Snap and Temporal reuse their weight maps; Jump Repair / Smart Fill are blended afterwards). Unconnected = bit-identical to
+  before (A/B hashes); a connected but unusable Limit (other bounds, not float) = weight 0 everywhere, matte passes through with a
+  footer. No new params, no new View. UNVERIFIED in Flame: socket position (second blue socket expected), the colour side effect (a
+  second clip made Flame convert the picture in the Merge probe: plugin 1's Edge Colour Unmix may show its non-linear error, ML Bypass
+  no longer raw), old setups loading with the new clip, proxy, UHD speed. Docs: `docs/region_limit.md`.
+- **45. DECIDED (user, request 2026-12-16, go confirmed in this window; BUILT 2026-12-25; synthetic only): Match Picture Softness.** For focus pulls a crisp matte over a soft
+  picture leaves a ring after a background replacement. Edge Width option `ewMatchPicture` (off by default): `picture_softness` measures
+  the picture's edge spread along the matte contour (width = 4 x the area between the normalised profile and a step = 3.19 sigma, Edge
+  Width's own unit), confidence needs contrast >= 0.08, SNR >= 4, a monotonic profile, the picture's edge within 3 px of the matte's; a
+  confidence-weighted median over 12 px smooths along the contour; below 0.5 the matte keeps its own width. Synthetic focus pull: mean
+  width error 0.120 -> 0.027; haze and texture zones get no target. Limits: edges wider than ~16 px not matched, small widths read
+  0.1-0.4 px high, no temporal steadiness (flicker risk on focus pulls), real footage UNVERIFIED (the maintainer's caution: hazy,
+  low-contrast measures disagree). Tool `mr_softness` (reads .npy and Save Matte .f32) compares per-segment widths with hand
+  measurements. Docs: `docs/defocus_match.md`.
+- **46. DECIDED (user, request 2026-12-16, go confirmed in this window; BUILT 2026-12-25, merged; not tried in Flame): De-veil, the second Plate Tools effect** (`com.janklier.deveil`, own
+  factory in the same bundle, PT_VERSION still 0.1.0). Trees keyed in front of an old hazy exterior keep its veil; F' = (F - hV)/(1 - h)
+  inside a soft Region mask, out = F + m (F' - F), bit-identical where the mask is 0, h limited to 0-0.95, no upper clamp (highlights get
+  brighter), channels pushed below min(F, 0) are held there and counted ("Floored" view and footer). Veil colour: auto (dark channel,
+  7 px patch, brightest 0.1 %), Veil Ref mask, or a colour; Auto Amount takes the 1st percentile of min_c F_c/V_c over the region (one
+  amount per frame). Scene-linear picture: Picture Colour Auto asks Flame for scene_linear (decision 34's mechanism, linear target),
+  Bypass warns. Amount defaults to 0, no Region = whole frame (footer says so). Scope: outside 17 like 43, passes 42. UNVERIFIED in Flame:
+  both effects listed, mask socket order (front, Region, Veil Ref), scene-linear request honoured, the RGB colour control, Mac build.
+  Docs: `docs/deveil.md`, sheet `ofx/plate/package/DEVEIL_TEST.txt`.
+- **47. DECIDED (user, 2026-12-25; BUILT; synthetic data, Rocky build run on a Flame host): `matterefine-run`, a headless CLI for plugin 1.**
+  Requested by the Matte Tools and OC Bridge sessions (a service calls it, also over ssh). Rule: tools own their command line; the CLI runs the same
+  code as the node. `ofx/src/ops/refine_params.*` (the one parameter table, 39 params, `op.param` names are a contract) and `refine_chain.*`
+  (mapping, order, scale, Limit blend, moved unchanged out of `render()`) serve both; bit-identical to the plugin on the test scenes.
+  OpenImageIO 2.5.18 from a conda env (user, option A), only in `ofx/cli/image_io.*`; installed by copying the binary into the env's
+  `bin` (no sudo, no recorded path; the binary looks only in `../lib`). Contract: no prompts, SIGTERM/INT/HUP stop with exit 5 and no
+  partial files, `PROGRESS` lines, a JSON record last, exit codes 0/1/2 usage/3 input/4 would overwrite/5, never overwrites without
+  `--overwrite`, no dependence on home or cwd. Headless differences: unmix needs `--picture-colour linear`, scale 1 unless `--scale`, matte
+  channel A else Y, a Limit of another size is exit 3, no View. Unverified: real footage, network file systems, `package_release.sh` end
+  to end (needs `OIIO_ENV`), Mac. Plugin ML / Edge Recipes may follow. Docs: `docs/cli.md`. Open: version bump (Matte Refine 0.5.0
+  suggested; the binary still reports 0.4.0), Flame retest of plugin 1 (its params and chain now go through the shared code).
 - **19. DECIDED (user, 2026-10-22): UI = one node, two tabs, one operation per column.** An op =
   Enable + at most 4 controls, off by default; paired ops share a column. Tab 1 "Fill & Core":
   Matte (View, Version) · Clean & Crush · Fill Holes · Fill Holes Edges · Solid Core · Support
@@ -400,6 +443,21 @@ vendored copy) plus the two 1.5.1 colour headers (23, `VENDORED.txt`).
 - macOS (13, 33; user, 2026-10-24): Mac packages for **Matte Refine (plugin 1) and Matte Merge (plugin 3)**; Matte Refine ML stays
   Linux-only. To do: a Mac build of Matte Merge (bundle layout, mac-host build, tests, a first timing), a Flame test of both on the Mac,
   `package_release_mac.sh` BUILT 2026-10-24 (`ofx/ml/PACKAGING.md`).
+- **Suggestions from a production test (2026-12-16)**: the classical and ML ops run on a soft exterior key behind a glass
+  facade (tree crowns in front of a replaced background, thin hold-outs such as handles and fins, a focus pull). Findings: no op
+  replaced the roto; every op acts on the whole frame and moved good straight edges or erased thin hold-outs. Proposals:
+  - **F1 Limit / region input** on Matte Refine and Matte Refine ML (reuse the Edge Recipes FocusRegion mask socket; Snap to
+    Image already takes a weight map; Edge Refine skips tiles outside). Outside the region the matte is bit-identical. BUILT 2026-12-25 (44).
+  - **F2 Edge Refine keeps flat-grey areas and thin hold-outs** (glass, handles) unless they change by more than a threshold.
+  - **F3 Temporal after Edge Refine**: inside one ML node Temporal runs first and Edge Refine undoes it; an order option, or document
+    the two-node stack.
+  - **F4 Edge softness matched to the picture's defocus**: measure the local edge blur in the picture along the matte edge and give
+    the matte edge the same width (for focus pulls). BUILT 2026-12-25 as Match Picture (45). Caution: local defocus measures on hazy, low-contrast edges
+    disagree; validate against hand-measured edge profiles.
+  - **F5 Subject polarity switch** (subject white / black) instead of two invert nodes; Edge Refine smeared fittings with the
+    wrong polarity.
+  - **F6 De-veil** (Plate Tools, not a matte op): remove a uniform haze/veil from foreground objects inside a mask (e.g. trees that
+    carry an old hazy background's veil after a background replacement). BUILT 2026-12-25 as a Plate Tools effect (46).
 - Not planned (14): a matte cache, a Process button.
 - Later, if needed: user-settable op order; a temporal option for Fill Holes (a hole crossing
   Max Hole % between frames can flicker).
