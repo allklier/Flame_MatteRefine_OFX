@@ -363,7 +363,7 @@ vendored copy) plus the two 1.5.1 colour headers (23, `VENDORED.txt`).
   low-contrast measures disagree). Tool `mr_softness` (reads .npy and Save Matte .f32) compares per-segment widths with hand
   measurements. Docs: `docs/defocus_match.md`.
 - **46. DECIDED (user, request 2026-12-16, go confirmed in this window; BUILT 2026-12-25, merged; not tried in Flame): De-veil, the second Plate Tools effect** (`com.janklier.deveil`, own
-  factory in the same bundle, PT_VERSION still 0.1.0). Trees keyed in front of an old hazy exterior keep its veil; F' = (F - hV)/(1 - h)
+  factory in the same bundle, PT_VERSION 0.2.0). Trees keyed in front of an old hazy exterior keep its veil; F' = (F - hV)/(1 - h)
   inside a soft Region mask, out = F + m (F' - F), bit-identical where the mask is 0, h limited to 0-0.95, no upper clamp (highlights get
   brighter), channels pushed below min(F, 0) are held there and counted ("Floored" view and footer). Veil colour: auto (dark channel,
   7 px patch, brightest 0.1 %), Veil Ref mask, or a colour; Auto Amount takes the 1st percentile of min_c F_c/V_c over the region (one
